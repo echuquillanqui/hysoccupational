@@ -59,9 +59,6 @@
                                     <li><a class="d-block py-1 px-2 rounded text-white {{ request()->routeIs($routeName) ? 'fw-bold' : 'text-decoration-none' }}"
                                         href="{{ route($routeName) }}" @if(request()->routeIs($routeName)) aria-current="page" @endif>{{ $label }}</a></li>
                                 @endforeach
-                                @if ($admin)
-                                    <li><a class="d-block py-1 px-2 text-white" href="{{ route('modules.overview', $key) }}">Funciones previstas</a></li>
-                                @endif
                             </ul>
                         </div>
                     @elseif ($admin)
