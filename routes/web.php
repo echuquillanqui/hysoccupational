@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AccessController;
 use App\Http\Controllers\AttentionOrderController;
+use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\ClinicalHistoryController;
 use App\Http\Controllers\MedicalStampController;
 use App\Http\Controllers\CompanyConfigurationController;
@@ -73,6 +74,7 @@ Route::middleware(['auth', RequirePermission::class.':attention-orders.view'])->
 });
 
 Route::middleware('auth')->group(function () {
+    Route::get('marca/favicon', [BrandingController::class, 'favicon'])->name('branding.favicon');
     Route::get('sede-de-trabajo', [WorkSiteController::class, 'show'])->name('work-site.show');
     Route::post('sede-de-trabajo', [WorkSiteController::class, 'select'])->name('work-site.select');
 });

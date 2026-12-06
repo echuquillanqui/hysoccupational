@@ -1,10 +1,20 @@
 <!doctype html>
 <html lang="es">
 <head>
+    @php
+        $workSiteHeader = auth()->check() ? \App\Support\WorkSite::current(request()) : null;
+        $pageArea = \App\Support\PageContext::area(request());
+        $applicationName = config('app.name', 'HYS Occupational');
+    @endphp
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Topico2026 | Clínicas H&amp;S</title>
+    <title>{{ $pageArea }} | {{ $applicationName }}</title>
+    @if ($workSiteHeader?->company?->logo_path)
+        <link rel="icon" href="{{ route('branding.favicon', ['v' => $workSiteHeader->company->updated_at?->timestamp]) }}">
+    @else
+        <link rel="icon" href="{{ asset('favicon.ico') }}">
+    @endif
     @vite(['resources/sass/app.scss', 'resources/js/app.js'])
 </head>
 <body>
@@ -23,7 +33,7 @@
             <button type="button" class="btn btn-outline-light crm-nav-item mb-3" @click="expanded = !expanded"
                 :aria-expanded="expanded.toString()" aria-controls="crm-nav" aria-label="Expandir o contraer menú" title="Menú">
                 <i class="fa-solid fa-bars" aria-hidden="true"></i>
-                <span x-show="expanded" x-cloak>Topico2026</span>
+                <span x-show="expanded" x-cloak>{{ $applicationName }}</span>
             </button>
             <nav id="crm-nav" class="d-grid gap-2 mb-3" aria-label="Navegación principal">
                 @foreach (config('crm_modules') as $key => $module)
@@ -75,7 +85,7 @@
         <div class="crm-main flex-grow-1">
             <header class="bg-white border-bottom px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="d-flex flex-wrap align-items-center gap-2">
-                    @if ($workSiteHeader = \App\Support\WorkSite::current(request()))
+                    @if ($workSiteHeader)
                         <span class="badge text-bg-primary text-wrap"><i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i>{{ $workSiteHeader->company->legal_name }} · {{ $workSiteHeader->name }}</span>
                     @endif
                     @if (request()->attributes->get('can_change_work_site') && !request()->routeIs('work-site.*'))
