@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActionAuthorization;
 use App\Support\DateRange;
 use App\Support\PrescriptionDispensing;
 use App\Support\WorkSite;
@@ -20,6 +21,7 @@ class PharmacyController extends Controller
         $recipes = null;
         $items = collect();
         $movements = collect();
+        $authorizations = collect();
         if ($site) {
             $query = $this->prescriptions($site->id)
                 ->join('patients as p', 'p.id', '=', 'o.patient_id')
@@ -44,9 +46,17 @@ class PharmacyController extends Controller
                 ->orderByDesc('m.id')->get([
                     'm.prescription_id', 'i.description', 'm.type', 'm.quantity', 'm.stock_after', 'm.created_at', 'm.partial_reason',
                 ])->groupBy('prescription_id');
+            if ($request->user()->hasPermission('pharmacy.reverse')) {
+                $authorizations = ActionAuthorization::where('site_id', $site->id)
+                    ->where('type', ActionAuthorization::PRESCRIPTION_REVERSE)
+                    ->where('requested_by', $request->user()->id)->whereIn('prescription_id', $recipes->pluck('id'))
+                    ->where(fn ($query) => $query->where('status', 'pending')
+                        ->orWhere(fn ($approved) => $approved->where('status', 'approved')->where('code_expires_at', '>', now())))
+                    ->latest('id')->get()->unique('prescription_id')->keyBy('prescription_id');
+            }
         }
 
-        return view('pharmacy.index', compact('site', 'status', 'dates', 'recipes', 'items', 'movements'));
+        return view('pharmacy.index', compact('site', 'status', 'dates', 'recipes', 'items', 'movements', 'authorizations'));
     }
 
     public function dispense(Request $request, int $prescription)

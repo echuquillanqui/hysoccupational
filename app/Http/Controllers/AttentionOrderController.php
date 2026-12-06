@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActionAuthorization;
 use App\Models\Patient;
 use App\Models\ClinicalEntry;
 use App\Support\LaborCatalog;
@@ -20,8 +21,9 @@ class AttentionOrderController extends Controller
         $dates = DateRange::fromRequest($request, 'date');
         $orders = $site ? $dates->apply($this->orders($site->id), 'o.attention_date', dateOnly: true)
             ->orderByDesc('o.attention_date')->orderByDesc('o.id')->paginate(20)->withQueryString() : null;
+        $authorizations = $orders ? $this->activeAuthorizations($request, $orders->pluck('id')) : collect();
 
-        return view('attention-orders.index', compact('site', 'orders', 'dates'));
+        return view('attention-orders.index', compact('site', 'orders', 'dates', 'authorizations'));
     }
 
     public function form(Request $request)
@@ -197,8 +199,23 @@ class AttentionOrderController extends Controller
         abort_unless($site, 404);
         $record = $this->orders($site->id)->where('o.id', $order)->first();
         abort_unless($record, 404);
+        $authorization = $this->activeAuthorizations($request, collect([$order]))->get($order);
 
-        return view('attention-orders.show', ['order' => $record, 'site' => $site]);
+        return view('attention-orders.show', ['order' => $record, 'site' => $site, 'authorization' => $authorization]);
+    }
+
+    private function activeAuthorizations(Request $request, $orders)
+    {
+        if (!$request->user()->hasPermission('attention-orders.cancel') || $orders->isEmpty()) {
+            return collect();
+        }
+
+        return ActionAuthorization::where('site_id', WorkSite::current($request)->id)
+            ->where('type', ActionAuthorization::ORDER_CANCEL)->where('requested_by', $request->user()->id)
+            ->whereIn('attention_order_id', $orders)
+            ->where(fn ($query) => $query->where('status', 'pending')
+                ->orWhere(fn ($approved) => $approved->where('status', 'approved')->where('code_expires_at', '>', now())))
+            ->latest('id')->get()->unique('attention_order_id')->keyBy('attention_order_id');
     }
 
     private function orders(int $site)

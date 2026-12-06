@@ -53,7 +53,7 @@ class ActionAuthorizationController extends Controller
         }, 3);
 
         return $error ? back()->withErrors(['authorization' => $error])
-            : redirect()->route('authorizations.index')->with('status', 'Solicitud enviada al supervisor.');
+            : back()->with('status', 'Solicitud enviada al supervisor. Ingresa aquí el código cuando sea aprobada.');
     }
 
     public function requestPrescription(Request $request, int $prescription)
@@ -79,7 +79,7 @@ class ActionAuthorizationController extends Controller
         }, 3);
 
         return $error ? back()->withErrors(['authorization' => $error])
-            : redirect()->route('authorizations.index')->with('status', 'Solicitud enviada al supervisor.');
+            : back()->with('status', 'Solicitud enviada al supervisor. Ingresa aquí el código cuando sea aprobada.');
     }
 
     public function approve(Request $request, ActionAuthorization $authorization)
@@ -150,8 +150,14 @@ class ActionAuthorizationController extends Controller
             return null;
         }, 3);
 
-        return $result ? back()->withErrors(['code' => $result])
-            : redirect()->route('authorizations.index')->with('status', 'Acción ejecutada y registrada en la auditoría.');
+        if ($result) {
+            return back()->withErrors(['code' => $result])->withInput();
+        }
+
+        return redirect()->route(
+            $authorization->type === ActionAuthorization::ORDER_CANCEL ? 'attention-orders.index' : 'pharmacy.index',
+            $authorization->type === ActionAuthorization::PRESCRIPTION_REVERSE ? ['status' => 'dispensed'] : [],
+        )->with('status', 'Acción ejecutada y registrada en la auditoría.');
     }
 
     private function cancelOrder(ActionAuthorization $authorization, int $user): void

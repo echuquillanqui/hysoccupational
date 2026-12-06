@@ -102,7 +102,7 @@ class AttentionOrderTest extends TestCase
         $this->assertDatabaseHas('attention_orders', ['id' => 1, 'patient_id' => $patient->id, 'reason' => 'Motivo actualizado']);
         $this->post(route('attention-orders.cancellation.request', 1), [
             'reason' => 'La orden fue registrada por duplicado y debe anularse.',
-        ])->assertRedirect(route('authorizations.index'));
+        ])->assertRedirect();
         $authorization = ActionAuthorization::sole();
         $supervisor = User::factory()->create(['role_id' => Role::create([
             'name' => 'Supervisor', 'permissions' => ['authorizations.view', 'authorizations.approve'],
@@ -111,8 +111,9 @@ class AttentionOrderTest extends TestCase
         $response = $this->actingAs($supervisor)->post(route('authorizations.approve', $authorization));
         $response->assertRedirect()->assertSessionHas('authorization_code');
         $code = session('authorization_code');
+        $this->actingAs($admin)->get(route('attention-orders.index'))->assertOk()->assertSee('Código de anulación');
         $this->actingAs($admin)->post(route('authorizations.execute', $authorization), ['code' => $code])
-            ->assertRedirect(route('authorizations.index'));
+            ->assertRedirect(route('attention-orders.index'));
         $this->assertSoftDeleted('attention_orders', ['id' => 1, 'deleted_by' => $admin->id]);
         $this->get(route('attention-orders.show', 1))->assertNotFound();
         $this->travelTo(Carbon::parse('2026-12-01 23:59', 'America/Lima'));

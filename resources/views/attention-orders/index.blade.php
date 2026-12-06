@@ -24,7 +24,9 @@
                             <td><span class="configuration-mobile-label" aria-hidden="true">Vínculo</span>{{ $order->affiliation === 'kolpa' ? 'KOLPA' : $order->contractor }}</td>
                             <td><span class="configuration-mobile-label" aria-hidden="true">Fecha de atención</span>{{ \Illuminate\Support\Carbon::parse($order->attention_date)->format('d/m/Y') }}</td>
                             <td><span class="configuration-mobile-label" aria-hidden="true">Registro en Lima</span>{{ \Illuminate\Support\Carbon::parse($order->created_at, 'UTC')->setTimezone('America/Lima')->format('d/m/Y H:i') }}</td>
-                            <td class="configuration-row-actions">@include('attention-orders.actions', ['showLink' => true])</td>
+                            <td class="configuration-row-actions">@include('attention-orders.actions', [
+                                'showLink' => true, 'authorization' => $authorizations->get($order->id),
+                            ])</td>
                         </tr>
                     @empty
                         <tr><td colspan="6" class="configuration-empty">Aún no hay órdenes de atención en esta sede.</td></tr>

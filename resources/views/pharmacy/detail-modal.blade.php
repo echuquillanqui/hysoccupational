@@ -115,13 +115,30 @@
             @endif
             @if ($recipe->dispensing_completed_at && !$recipe->reversed_at && auth()->user()->hasPermission('pharmacy.reverse'))
                 <hr>
+                @if (($authorization ?? null)?->status === 'pending')
+                    <p class="alert alert-warning mb-0"><i class="fa-solid fa-clock me-1"></i>La reversión está esperando aprobación del supervisor.</p>
+                @elseif (($authorization ?? null)?->status === 'approved')
+                    <form method="POST" action="{{ route('authorizations.execute', $authorization) }}" style="max-width: 28rem">
+                        @csrf
+                        <input type="hidden" name="detail_recipe" value="{{ $recipe->id }}">
+                        <label class="form-label fw-semibold" for="reverse-code-{{ $authorization->id }}">Código de reversión</label>
+                        <div class="input-group">
+                            <input class="form-control font-monospace" id="reverse-code-{{ $authorization->id }}" name="code"
+                                inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required>
+                            <button class="btn btn-danger" type="submit">Revertir entrega</button>
+                        </div>
+                        <small class="text-body-secondary">{{ 3 - $authorization->failed_attempts }} intentos · El código vence en 5 minutos.</small>
+                    </form>
+                @else
                 <form method="POST" action="{{ route('pharmacy.reversal.request', $recipe->id) }}">
                     @csrf
+                    <input type="hidden" name="detail_recipe" value="{{ $recipe->id }}">
                     <label class="form-label fw-semibold" for="reverse-reason-{{ $recipe->id }}">Motivo de reversión de la entrega</label>
                     <textarea class="form-control mb-2" id="reverse-reason-{{ $recipe->id }}" name="reason" rows="3" minlength="20" maxlength="1000" required></textarea>
                     <p class="small text-body-secondary">La entrega original permanecerá en el historial. Si el supervisor autoriza, se generarán movimientos de devolución.</p>
                     <button class="btn btn-outline-danger btn-sm" type="submit"><i class="fa-solid fa-rotate-left me-1"></i>Solicitar reversión</button>
                 </form>
+                @endif
             @elseif ($recipe->reversed_at)
                 <p class="alert alert-warning mb-0">Esta entrega fue revertida el {{ \Illuminate\Support\Carbon::parse($recipe->reversed_at)->format('d/m/Y H:i') }}.</p>
             @endif

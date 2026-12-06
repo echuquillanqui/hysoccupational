@@ -7,13 +7,28 @@
             <i class="fa-solid fa-pen me-1" aria-hidden="true"></i>Editar
         </a>
     @endif
-    @if (auth()->user()->hasPermission('attention-orders.cancel'))
+    @if (auth()->user()->hasPermission('attention-orders.cancel') && !($authorization ?? null))
         <button class="btn btn-sm btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#cancel-order-{{ $order->id }}">
             <i class="fa-solid fa-ban me-1" aria-hidden="true"></i>Solicitar anulación
         </button>
     @endif
 </div>
 @if (auth()->user()->hasPermission('attention-orders.cancel'))
+    @if (($authorization ?? null)?->status === 'pending')
+        <div class="mt-2"><span class="badge text-bg-warning"><i class="fa-solid fa-clock me-1"></i>Esperando aprobación del supervisor</span></div>
+    @elseif (($authorization ?? null)?->status === 'approved')
+        <form method="POST" action="{{ route('authorizations.execute', $authorization) }}" class="mt-2" style="max-width: 22rem">
+            @csrf
+            <label class="form-label small fw-semibold" for="order-code-{{ $authorization->id }}">Código de anulación</label>
+            <div class="input-group input-group-sm">
+                <input class="form-control font-monospace" id="order-code-{{ $authorization->id }}" name="code"
+                    inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required>
+                <button class="btn btn-danger" type="submit">Anular orden</button>
+            </div>
+            <small class="text-body-secondary">{{ 3 - $authorization->failed_attempts }} intentos · El código vence en 5 minutos.</small>
+        </form>
+    @endif
+    @if (!($authorization ?? null))
     <div class="modal fade" id="cancel-order-{{ $order->id }}" tabindex="-1" aria-labelledby="cancel-order-title-{{ $order->id }}">
         <div class="modal-dialog modal-dialog-centered">
             <form class="modal-content" method="POST" action="{{ route('attention-orders.cancellation.request', $order->id) }}">
@@ -30,4 +45,5 @@
             </form>
         </div>
     </div>
+    @endif
 @endif

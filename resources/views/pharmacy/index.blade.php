@@ -50,6 +50,11 @@
                                         @endif>
                                         <i class="fa-solid fa-eye me-1" aria-hidden="true"></i> Ver detalle
                                     </button>
+                                    @if (($authorization = $authorizations->get($recipe->id))?->status === 'pending')
+                                        <span class="badge text-bg-warning d-block mt-1">Esperando supervisor</span>
+                                    @elseif (($authorization ?? null)?->status === 'approved')
+                                        <span class="badge text-bg-info d-block mt-1">Código disponible</span>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
@@ -60,7 +65,7 @@
             </div>
         </section>
         @foreach ($recipes as $recipe)
-            @include('pharmacy.detail-modal', ['recipe' => $recipe])
+            @include('pharmacy.detail-modal', ['recipe' => $recipe, 'authorization' => $authorizations->get($recipe->id)])
         @endforeach
         {{ $recipes->links('pagination::bootstrap-5') }}
     @endif
