@@ -67,8 +67,6 @@
                                         <button class="btn btn-danger" type="submit">Ejecutar</button></div>
                                     <small>{{ 3 - $authorization->failed_attempts }} intentos disponibles</small>
                                 </form>
-                            @else
-                                <span class="text-body-secondary">—</span>
                             @endif
                             <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-bs-toggle="modal"
                                 data-bs-target="#authorization-chat-history-{{ $authorization->id }}">
