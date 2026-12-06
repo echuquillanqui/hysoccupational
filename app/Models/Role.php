@@ -26,6 +26,67 @@ class Role extends Model
 
     public static function permissionKeys(): array
     {
-        return array_merge(...array_values(array_map('array_values', self::MATRIX)));
+        return array_values(array_unique(array_merge(...array_values(array_map('array_values', self::MATRIX)))));
+    }
+
+    public static function presets(): array
+    {
+        return [
+            'Administrador' => [
+                'dashboard.view', 'dashboard.export',
+                'roles.view', 'roles.create', 'roles.edit', 'roles.delete',
+                'users.view', 'users.create', 'users.edit', 'users.delete',
+                'users.assign', 'users.status', 'users.stamp',
+                'configuration.view', 'configuration.create', 'configuration.edit', 'configuration.delete',
+                'contractors.view', 'contractors.create',
+            ],
+            'Gerencia' => [
+                'dashboard.view', 'dashboard.export',
+                'configuration.view',
+                'logistics.view', 'logistics.valuation',
+                'valuation.attentions.view',
+            ],
+            'Logística' => [
+                'configuration.view',
+                'logistics.view', 'logistics.create', 'logistics.edit', 'logistics.export',
+                'logistics.status', 'logistics.movement', 'logistics.request', 'logistics.valuation',
+            ],
+            'Médico' => [
+                'patients.view',
+                'attention-orders.view',
+                'clinical-history.view', 'clinical-history.edit', 'clinical-history.delete', 'clinical-history.status',
+            ],
+            'Enfermería' => [
+                'patients.view', 'patients.create', 'patients.edit',
+                'attention-orders.view', 'attention-orders.create', 'attention-orders.edit',
+                'clinical-history.view', 'clinical-history.edit',
+            ],
+            'Técnico asistencial' => [
+                'patients.view',
+                'attention-orders.view',
+                'clinical-history.view', 'clinical-history.edit',
+            ],
+            'Admisión' => [
+                'patients.view', 'patients.create', 'patients.edit', 'patients.status',
+                'attention-orders.view', 'attention-orders.create', 'attention-orders.edit', 'attention-orders.delete',
+                'contractors.view', 'contractors.create',
+            ],
+            'Farmacia' => [
+                'pharmacy.view', 'pharmacy.dispense',
+            ],
+            'Seguridad y salud ocupacional' => [
+                'dashboard.view', 'dashboard.export',
+                'patients.view',
+                'attention-orders.view',
+                'clinical-history.view',
+                'valuation.attentions.view',
+            ],
+            'Recursos humanos' => [
+                'dashboard.view', 'dashboard.export',
+                'patients.view',
+                'attention-orders.view',
+                'valuation.attentions.view',
+            ],
+        ];
     }
 }

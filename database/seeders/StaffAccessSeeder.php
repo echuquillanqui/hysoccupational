@@ -13,17 +13,8 @@ class StaffAccessSeeder extends Seeder
     public function run(): void
     {
         DB::transaction(function () {
-            foreach ([
-                'Gerencia' => ['dashboard.view', 'dashboard.export'],
-                'Logística' => array_values(Role::MATRIX['Logística']),
-                'Médico' => [],
-                'Enfermería' => [],
-                'Técnico asistencial' => [],
-                'Admisión' => [],
-                'Seguridad y salud ocupacional' => [],
-                'Recursos humanos' => [],
-            ] as $name => $permissions) {
-                Role::firstOrCreate(['name' => $name], ['permissions' => $permissions]);
+            foreach (Role::presets() as $name => $permissions) {
+                Role::updateOrCreate(['name' => $name], ['permissions' => $permissions]);
             }
 
             $password = env('TOPICO_INITIAL_ADMIN_PASSWORD');

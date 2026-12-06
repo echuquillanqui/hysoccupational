@@ -113,7 +113,9 @@
                             </tbody>
                         </table>
                     </div>
-                    <p class="small text-body-secondary mt-2 mb-0">El guion indica que esa acción no está disponible en el módulo.</p>
+                    <p class="small text-body-secondary mt-2 mb-0">
+                        Las casillas corresponden a funciones implementadas y pueden asignarse. El guion indica que esa acción no existe o no aplica al módulo; no es un permiso bloqueado.
+                    </p>
                 </div>
                 @if ($canSave || $canDelete)
                     <div class="card-footer bg-white d-flex flex-wrap align-items-center gap-2">

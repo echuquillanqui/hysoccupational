@@ -25,29 +25,7 @@ class ProductionAccessSeeder extends Seeder
         }
 
         DB::transaction(function () use ($passwords) {
-            $roles = collect([
-                'Médico' => [],
-                'Técnico asistencial' => [],
-                'Admisión' => [
-                    'patients.view',
-                    'patients.create',
-                    'patients.edit',
-                    'attention-orders.view',
-                    'attention-orders.create',
-                    'attention-orders.edit',
-                ],
-                'Seguridad y salud ocupacional' => [],
-                'Recursos humanos' => [],
-                'Logística' => [
-                    'logistics.view',
-                    'logistics.create',
-                    'logistics.edit',
-                    'logistics.export',
-                    'logistics.status',
-                    'logistics.movement',
-                    'logistics.request',
-                ],
-            ])->mapWithKeys(fn (array $permissions, string $name) => [
+            $roles = collect(Role::presets())->mapWithKeys(fn (array $permissions, string $name) => [
                 $name => Role::updateOrCreate(['name' => $name], ['permissions' => $permissions]),
             ]);
 

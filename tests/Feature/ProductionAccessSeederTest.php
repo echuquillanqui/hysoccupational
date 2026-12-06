@@ -31,9 +31,13 @@ class ProductionAccessSeederTest extends TestCase
                 'patients.view',
                 'patients.create',
                 'patients.edit',
+                'patients.status',
                 'attention-orders.view',
                 'attention-orders.create',
                 'attention-orders.edit',
+                'attention-orders.delete',
+                'contractors.view',
+                'contractors.create',
             ], Role::where('name', 'Admisión')->sole()->permissions);
             $this->assertSame(['TOPICO RELIQUIAS'], $doctor->sites()->pluck('name')->all());
             $this->assertTrue(Hash::check('Doctor-production-2026', $doctor->password));
