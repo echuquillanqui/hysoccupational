@@ -124,6 +124,9 @@
     @if ($workSiteHeader && auth()->user()->hasAnyPermission('authorizations.view', 'authorizations.approve', 'attention-orders.cancel', 'pharmacy.reverse'))
         @include('authorizations.floating-chat')
     @endif
+    @if (auth()->user()->hasPermission('support.request'))
+        @include('support.floating-chat')
+    @endif
 @else
     <header class="bg-white border-bottom py-2">
         <nav class="container d-flex justify-content-between">

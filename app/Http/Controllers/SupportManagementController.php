@@ -45,18 +45,65 @@ class SupportManagementController extends Controller
 
     public function addMessage(Request $request, SupportTicket $ticket)
     {
-        abort_unless($request->user()->is_system_admin || (int) $ticket->created_by === (int) $request->user()->id, 403);
+        $this->authorizeConversation($request, $ticket);
         $data = $request->validate(['message' => ['required', 'string', 'max:5000']]);
         abort_if(in_array($ticket->status, ['resolved', 'closed', 'cancelled'], true), 409, 'El ticket está finalizado.');
         SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'message' => trim($data['message'])]);
+        $ticket->touch();
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Respuesta registrada.'], 201);
+        }
 
         return back()->with('status', 'Respuesta registrada.');
+    }
+
+    public function conversations(Request $request)
+    {
+        $query = SupportTicket::with(['company', 'creator'])->withCount(['messages as unread' => fn ($messages) => $messages
+            ->where('user_id', '!=', $request->user()->id)->whereNull('read_at')]);
+        if (! $request->user()->is_system_admin) {
+            $query->where('created_by', $request->user()->id);
+        }
+
+        $tickets = $query->whereIn('status', ['open', 'in_progress', 'waiting'])->latest('updated_at')->get();
+
+        return response()->json(['conversations' => $tickets->map(fn ($ticket) => [
+            'id' => $ticket->id,
+            'reference' => sprintf('ST-%06d', $ticket->id),
+            'subject' => $ticket->subject,
+            'company' => $ticket->company->legal_name,
+            'requester' => $ticket->creator?->name,
+            'status' => $ticket->status,
+            'status_label' => ['open' => 'Abierto', 'in_progress' => 'En progreso', 'waiting' => 'En espera'][$ticket->status],
+            'unread' => $ticket->unread,
+            'messages_url' => route('support.messages.index', $ticket, false),
+        ])]);
+    }
+
+    public function messages(Request $request, SupportTicket $ticket)
+    {
+        $this->authorizeConversation($request, $ticket);
+        if ($request->boolean('read')) {
+            $ticket->messages()->where('user_id', '!=', $request->user()->id)->whereNull('read_at')->update(['read_at' => now()]);
+        }
+        $messages = $ticket->messages()->with('author')->get();
+
+        return response()->json([
+            'messages' => $messages->map(fn ($message) => [
+                'id' => $message->id, 'author' => $message->author->name, 'message' => $message->message,
+                'mine' => $message->user_id === $request->user()->id, 'read' => (bool) $message->read_at,
+                'time' => $message->created_at->setTimezone('America/Lima')->format('d/m/Y H:i'),
+            ]),
+            'can_send' => ! in_array($ticket->status, ['resolved', 'closed', 'cancelled'], true),
+            'unread' => $ticket->messages()->where('user_id', '!=', $request->user()->id)->whereNull('read_at')->count(),
+        ]);
     }
 
     public function index(Request $request)
     {
         $this->authorizeAdmin($request);
-        $data = $request->validate(['tab' => ['nullable', Rule::in(['summary', 'plans', 'subscriptions', 'billing', 'tickets'])], 'month' => ['nullable', 'date_format:Y-m']]);
+        $data = $request->validate(['tab' => ['nullable', Rule::in(['summary', 'plans', 'subscriptions', 'billing', 'tickets', 'history'])], 'month' => ['nullable', 'date_format:Y-m']]);
         $tab = $data['tab'] ?? 'summary';
         $month = $data['month'] ?? now('America/Lima')->format('Y-m');
         $period = CarbonImmutable::createFromFormat('Y-m-d', $month.'-01', 'America/Lima');
@@ -73,7 +120,9 @@ class SupportManagementController extends Controller
             'tab' => $tab, 'month' => $month, 'summary' => $summary, 'invoices' => $invoices,
             'plans' => SupportPlan::orderBy('name')->get(), 'companies' => Company::orderBy('legal_name')->get(),
             'subscriptions' => SupportSubscription::with(['company', 'plan'])->latest('id')->get(),
-            'tickets' => SupportTicket::with(['company', 'subscription.plan', 'creator', 'messages.author'])->latest('id')->limit(100)->get(),
+            'tickets' => SupportTicket::with(['company', 'subscription.plan', 'creator', 'messages.author'])
+                ->when($tab === 'history', fn ($query) => $query->whereIn('status', ['resolved', 'closed', 'cancelled']), fn ($query) => $query->whereIn('status', ['open', 'in_progress', 'waiting']))
+                ->latest('id')->limit(100)->get(),
         ]);
     }
 
@@ -188,5 +237,10 @@ class SupportManagementController extends Controller
     private function authorizeAdmin(Request $request): void
     {
         abort_unless($request->user()?->is_system_admin, 403);
+    }
+
+    private function authorizeConversation(Request $request, SupportTicket $ticket): void
+    {
+        abort_unless($request->user()->is_system_admin || (int) $ticket->created_by === (int) $request->user()->id, 403);
     }
 }

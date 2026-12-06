@@ -100,7 +100,9 @@ Route::middleware('auth')->prefix('autorizaciones')->name('authorizations.')->gr
 
 Route::middleware(['auth', RequirePermission::class.':support.request'])->prefix('soporte')->name('support.')->group(function () {
     Route::get('/', [SupportManagementController::class, 'portal'])->name('portal');
+    Route::get('conversaciones', [SupportManagementController::class, 'conversations'])->name('conversations');
     Route::post('tickets', [SupportManagementController::class, 'requestTicket'])->name('request');
+    Route::get('tickets/{ticket}/mensajes', [SupportManagementController::class, 'messages'])->name('messages.index');
     Route::post('tickets/{ticket}/mensajes', [SupportManagementController::class, 'addMessage'])->name('messages.store');
 });
 
