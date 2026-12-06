@@ -390,9 +390,6 @@ body.cork-light {
 }
 .authorization-chat-message { min-width: 0; max-width: 85%; overflow-wrap: anywhere; }
 .authorization-chat-message.is-mine { justify-self: end; }
-.support-history-hide { display: none; }
-.support-history[open] .support-history-show { display: none; }
-.support-history[open] .support-history-hide { display: inline; }
 .authorization-chat.support-chat { bottom: 6rem; }
 [data-bs-theme='dark'] .authorization-chat-reference { color: #9cadff; background: #1c2942; }
 

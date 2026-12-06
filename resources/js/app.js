@@ -42,6 +42,17 @@ if (clinicalPreview) {
 const invalidModal = document.querySelector('[data-show-modal]');
 if (invalidModal) Modal.getOrCreateInstance(invalidModal).show();
 
+document.querySelectorAll('[data-support-history]').forEach((details) => {
+    const showLabel = details.querySelector('[data-history-show]');
+    const hideLabel = details.querySelector('[data-history-hide]');
+    const syncLabel = () => {
+        showLabel.classList.toggle('d-none', details.open);
+        hideLabel.classList.toggle('d-none', !details.open);
+    };
+    details.addEventListener('toggle', syncLabel);
+    syncLabel();
+});
+
 document.querySelectorAll('[data-toast-success]').forEach((element) => {
     toastr.success(element.textContent.trim());
 });
