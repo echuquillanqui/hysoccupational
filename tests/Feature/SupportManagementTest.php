@@ -41,8 +41,9 @@ class SupportManagementTest extends TestCase
         $this->assertDatabaseHas('support_invoices', ['id' => $invoice->id, 'paid_amount' => '50.00', 'status' => 'partial']);
         $this->post(route('support.tickets.store'), [
             'company_id' => $company->id, 'subject' => 'Error de acceso', 'description' => 'El usuario no puede iniciar sesión.', 'priority' => 'high',
-        ])->assertRedirect(route('support.index', ['tab' => 'tickets']));
+        ])->assertRedirect(route('support.index', ['tab' => 'tickets', 'ticket' => 1]));
         $this->assertDatabaseHas('support_tickets', ['company_id' => $company->id, 'support_subscription_id' => $subscription->id, 'status' => 'open']);
+        $this->assertDatabaseHas('support_ticket_messages', ['support_ticket_id' => 1, 'user_id' => $admin->id]);
     }
 
     public function test_user_requests_support_for_the_active_company_and_follows_the_conversation(): void
@@ -53,12 +54,12 @@ class SupportManagementTest extends TestCase
         $user = User::factory()->create(['role_id' => $role->id]);
         $user->sites()->attach($site);
 
-        $this->actingAs($user)->get(route('support.portal'))->assertOk()->assertSee('Solicitar soporte');
+        $this->actingAs($user)->get(route('support.portal'))->assertOk()->assertSee('Solicitar soporte')->assertDontSee('Soporte y cobros');
         $this->post(route('support.request'), [
             'subject' => 'No puedo registrar una atención',
             'description' => 'El formulario muestra un error al guardar.',
             'priority' => 'high',
-        ])->assertRedirect(route('support.portal'));
+        ])->assertRedirect(route('support.portal', ['ticket' => 1]));
 
         $ticket = SupportTicket::sole();
         $this->assertSame($company->id, $ticket->company_id);
@@ -68,6 +69,7 @@ class SupportManagementTest extends TestCase
             'user_id' => $user->id,
             'message' => 'El formulario muestra un error al guardar.',
         ]);
+        $this->get(route('support.portal', ['ticket' => $ticket->id]))->assertOk()->assertSee('data-show-modal', false);
 
         $this->post(route('support.messages.store', $ticket), ['message' => 'Adjunto más información.'])->assertRedirect();
         $other = User::factory()->create();

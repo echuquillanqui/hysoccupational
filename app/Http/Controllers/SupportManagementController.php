@@ -40,7 +40,7 @@ class SupportManagementController extends Controller
             'created_by' => $request->user()->id, 'status' => 'open']);
         SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'message' => $data['description']]);
 
-        return redirect()->route('support.portal')->with('status', 'Solicitud de soporte '.sprintf('ST-%06d', $ticket->id).' registrada.');
+        return redirect()->route('support.portal', ['ticket' => $ticket->id])->with('status', 'Solicitud de soporte '.sprintf('ST-%06d', $ticket->id).' registrada. Chat activado.');
     }
 
     public function addMessage(Request $request, SupportTicket $ticket)
@@ -167,9 +167,10 @@ class SupportManagementController extends Controller
             'subject' => ['required', 'string', 'max:200'], 'description' => ['required', 'string', 'max:10000'],
             'priority' => ['required', Rule::in(['low', 'medium', 'high', 'urgent'])], 'due_at' => ['nullable', 'date'], ]);
         $subscription = SupportSubscription::where('company_id', $data['company_id'])->where('status', 'active')->latest('id')->first();
-        SupportTicket::create($data + ['support_subscription_id' => $subscription?->id, 'created_by' => $request->user()->id, 'status' => 'open']);
+        $ticket = SupportTicket::create($data + ['support_subscription_id' => $subscription?->id, 'created_by' => $request->user()->id, 'status' => 'open']);
+        SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'message' => $data['description']]);
 
-        return redirect()->route('support.index', ['tab' => 'tickets'])->with('status', 'Ticket registrado.');
+        return redirect()->route('support.index', ['tab' => 'tickets', 'ticket' => $ticket->id])->with('status', 'Ticket registrado. Chat activado.');
     }
 
     public function updateTicket(Request $request, SupportTicket $ticket)

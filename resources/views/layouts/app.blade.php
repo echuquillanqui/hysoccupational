@@ -55,6 +55,7 @@
                     @php
                         $links = array_values(array_filter($module['links'] ?? [], fn ($link) => auth()->user()->hasAnyPermission(...(array) $link[1])));
                         $admin = auth()->user()->is_system_admin;
+                        $moduleLabel = $admin ? $module['label'] : ($module['user_label'] ?? $module['label']);
                         $active = collect($links)->contains(fn ($link) => request()->routeIs($link[0])
                             || ($link[0] === 'access.users' && request()->routeIs('access.assignment'))
                             || ($link[0] === 'clinical-history.queue' && request()->routeIs('clinical-history.*')))
@@ -65,9 +66,9 @@
                             <button type="button" class="crm-module-button crm-nav-item {{ $active ? 'is-active' : '' }}"
                                 @click="if (!expanded) { expanded = true; open = true } else { open = !open }"
                                 :aria-expanded="(expanded && open).toString()" aria-controls="module-{{ $key }}"
-                                aria-label="{{ $module['label'] }}" title="{{ $module['label'] }}">
+                                aria-label="{{ $moduleLabel }}" title="{{ $moduleLabel }}">
                                 <i class="fa-solid {{ $module['icon'] }}" aria-hidden="true"></i>
-                                <span x-show="expanded" x-cloak class="text-wrap">{{ $module['label'] }}</span>
+                                <span x-show="expanded" x-cloak class="text-wrap">{{ $moduleLabel }}</span>
                             </button>
                             <ul id="module-{{ $key }}" class="crm-subnav list-unstyled ps-2 mt-1 mb-1" x-show="expanded && open" x-cloak>
                                 @foreach ($links as [$routeName, $permission, $label])

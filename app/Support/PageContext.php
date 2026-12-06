@@ -26,6 +26,10 @@ class PageContext
 
     public static function area(Request $request): string
     {
+        if ($request->routeIs('support.portal', 'support.request', 'support.messages.store') && ! $request->user()?->is_system_admin) {
+            return 'Soporte';
+        }
+
         foreach (self::AREAS as $pattern => $label) {
             if ($request->routeIs($pattern)) {
                 return $label;

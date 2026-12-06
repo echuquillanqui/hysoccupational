@@ -1,4 +1,4 @@
-<div class="modal fade" id="support-ticket-{{ $ticket->id }}" tabindex="-1" aria-labelledby="support-ticket-title-{{ $ticket->id }}">
+<div class="modal fade" id="support-ticket-{{ $ticket->id }}" tabindex="-1" aria-labelledby="support-ticket-title-{{ $ticket->id }}" @if((int) request('ticket') === $ticket->id) data-show-modal @endif>
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header"><div><h2 class="modal-title h5" id="support-ticket-title-{{ $ticket->id }}">ST-{{ str_pad($ticket->id,6,'0',STR_PAD_LEFT) }} · {{ $ticket->subject }}</h2><p class="small text-body-secondary mb-0">{{ $ticket->company->legal_name }} · {{ $ticket->creator?->name }}</p></div><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
         <div class="modal-body">

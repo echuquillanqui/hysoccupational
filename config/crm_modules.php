@@ -23,6 +23,7 @@ return [
     ],
     'soporte' => [
         'label' => 'Soporte y cobros',
+        'user_label' => 'Soporte',
         'icon' => 'fa-headset',
         'links' => [
             ['support.portal', 'support.request', 'Solicitar soporte'],
