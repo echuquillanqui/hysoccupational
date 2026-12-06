@@ -350,13 +350,34 @@ body.cork-light {
     font-size: 1.2rem;
 }
 .authorization-chat-panel {
+    display: flex;
+    flex-direction: column;
     width: min(24rem, calc(100vw - 2rem));
     height: min(34rem, calc(100dvh - 7rem));
     margin-bottom: .75rem;
     overflow: hidden;
 }
-.authorization-chat-body { min-height: 0; overflow-y: auto; }
-.authorization-chat-messages { min-height: 0; overflow-y: auto; flex: 1 1 auto; }
+.authorization-chat-panel > .card-header { flex: 0 0 auto; }
+.authorization-chat-body {
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+.authorization-chat-body > [x-show='selected'] { min-height: 100%; }
+.authorization-chat-messages {
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    flex: 1 1 auto;
+}
+.authorization-chat-panel .list-group,
+.authorization-chat-panel .list-group-item,
+.authorization-chat-panel .list-group-item > span { min-width: 0; max-width: 100%; }
+.authorization-chat-panel .list-group-item strong,
+.authorization-chat-panel .list-group-item small { overflow-wrap: anywhere; }
 .authorization-chat-reference {
     display: grid;
     place-items: center;
@@ -367,7 +388,7 @@ body.cork-light {
     color: #4361ee;
     background: #eef2ff;
 }
-.authorization-chat-message { max-width: 85%; }
+.authorization-chat-message { min-width: 0; max-width: 85%; overflow-wrap: anywhere; }
 .authorization-chat-message.is-mine { justify-self: end; }
 [data-bs-theme='dark'] .authorization-chat-reference { color: #9cadff; background: #1c2942; }
 
