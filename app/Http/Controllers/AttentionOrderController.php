@@ -109,9 +109,7 @@ class AttentionOrderController extends Controller
             'patient_id' => $order === null
                 ? ['required', 'integer', Rule::exists('patients', 'id')->where('site_id', $site->id)->where('active', true)]
                 : ['prohibited'],
-            'attention_date' => $order === null
-                ? ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.now('America/Lima')->toDateString()]
-                : ['prohibited'],
+            'attention_date' => ['prohibited'],
             'affiliation' => ['required', Rule::in(['kolpa', 'contractor'])],
             'contractor' => ['nullable', 'required_if:affiliation,contractor', 'string', 'max:180'],
             'job_title' => ['nullable', 'string', 'max:120'],
@@ -120,8 +118,6 @@ class AttentionOrderController extends Controller
         ], [
             'site_id.in' => 'La sede de trabajo cambió. Vuelve a abrir la orden.',
             'patient_id.exists' => 'Selecciona un paciente activo de la sede de trabajo.',
-            'attention_date.date_format' => 'Indica una fecha de atención válida.',
-            'attention_date.before_or_equal' => 'La fecha de atención no puede ser posterior a hoy.',
             'contractor.required_if' => 'Indica la contrata del paciente.',
         ]);
 
@@ -134,7 +130,7 @@ class AttentionOrderController extends Controller
                     throw ValidationException::withMessages(['patient_id' => 'El paciente ya no está disponible en esta sede.']);
                 }
                 $registeredAt = now()->toImmutable();
-                $attentionDate = $data['attention_date'] ?? $registeredAt->setTimezone('America/Lima')->toDateString();
+                $attentionDate = $registeredAt->setTimezone('America/Lima')->toDateString();
                 $this->ensureFirstOrderOfDay($patient->id, $attentionDate);
             }
             $contractor = $data['affiliation'] === 'contractor'
