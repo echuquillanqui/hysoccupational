@@ -64,32 +64,33 @@ class MedicationCatalogSeeder extends Seeder
     public function run(): void
     {
         $siteId = env('MEDICATION_SEED_SITE_ID');
-        $sites = DB::table('sites');
-        if ($siteId === null) {
-            $available = $sites->orderBy('id')->limit(2)->pluck('id');
-            $siteId = $available->count() === 1 ? $available->first() : null;
-        }
-        if (!$siteId || !DB::table('sites')->where('id', $siteId)->exists()) {
+        $siteIds = $siteId === null
+            ? DB::table('sites')->orderBy('id')->pluck('id')
+            : DB::table('sites')->where('id', $siteId)->pluck('id');
+
+        if ($siteIds->isEmpty()) {
             throw new RuntimeException('Indica una sede válida mediante MEDICATION_SEED_SITE_ID.');
         }
 
-        DB::transaction(function () use ($siteId) {
-            DB::table('sites')->where('id', $siteId)->lockForUpdate()->first();
-            $timestamp = now();
-            foreach (self::CATALOG as [$description, $presentation]) {
-                $code = 'MED-DEMO-'.strtoupper(substr(hash('sha256', "$siteId|$description|$presentation"), 0, 20));
-                $query = DB::table('medications')->where('site_id', $siteId);
-                if ($query->where(fn ($match) => $match->where('code', $code)
-                    ->orWhere(fn ($name) => $name->where('description', $description)->where('presentation', $presentation)))
-                    ->exists()) {
-                    continue;
+        foreach ($siteIds as $currentSiteId) {
+            DB::transaction(function () use ($currentSiteId) {
+                DB::table('sites')->where('id', $currentSiteId)->lockForUpdate()->first();
+                $timestamp = now();
+                foreach (self::CATALOG as [$description, $presentation]) {
+                    $code = 'MED-DEMO-'.strtoupper(substr(hash('sha256', "$currentSiteId|$description|$presentation"), 0, 20));
+                    $query = DB::table('medications')->where('site_id', $currentSiteId);
+                    if ($query->where(fn ($match) => $match->where('code', $code)
+                        ->orWhere(fn ($name) => $name->where('description', $description)->where('presentation', $presentation)))
+                        ->exists()) {
+                        continue;
+                    }
+                    DB::table('medications')->insert([
+                        'site_id' => $currentSiteId, 'code' => $code, 'description' => $description, 'presentation' => $presentation,
+                        'minimum_stock' => 0, 'stock' => 0, 'unit_cost' => null, 'active' => true,
+                        'created_at' => $timestamp, 'updated_at' => $timestamp,
+                    ]);
                 }
-                DB::table('medications')->insert([
-                    'site_id' => $siteId, 'code' => $code, 'description' => $description, 'presentation' => $presentation,
-                    'minimum_stock' => 0, 'stock' => 0, 'unit_cost' => null, 'active' => true,
-                    'created_at' => $timestamp, 'updated_at' => $timestamp,
-                ]);
-            }
-        });
+            });
+        }
     }
 }
