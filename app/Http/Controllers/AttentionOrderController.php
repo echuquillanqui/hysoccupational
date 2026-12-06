@@ -180,30 +180,6 @@ class AttentionOrderController extends Controller
         }
     }
 
-    public function destroy(Request $request, int $order)
-    {
-        $site = WorkSite::current($request);
-        abort_unless($site, 404);
-        $deleted = DB::transaction(function () use ($request, $site, $order) {
-            abort_unless($this->editableOrder($site->id, $order)->lockForUpdate()->first(), 404);
-            if (DB::table('clinical_entries')->where('attention_order_id', $order)->where('is_draft', false)->whereNull('deleted_at')->exists()
-                || DB::table('prescriptions')->where('attention_order_id', $order)->exists()) {
-                return false;
-            }
-
-            $this->editableOrder($site->id, $order)->update([
-                'deleted_at' => now(), 'deleted_by' => $request->user()->id, 'updated_at' => now(),
-            ]);
-
-            return true;
-        }, 3);
-        if (!$deleted) {
-            return back()->withErrors(['order' => 'La orden tiene evoluciones clínicas vigentes o recetas y no se puede eliminar.']);
-        }
-
-        return redirect()->route('attention-orders.index')->with('status', 'Orden de atención eliminada.');
-    }
-
     private function editableOrder(int $site, int $order)
     {
         return DB::table('attention_orders')->where('site_id', $site)->where('id', $order)->whereNull('deleted_at');

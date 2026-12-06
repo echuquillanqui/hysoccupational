@@ -65,7 +65,7 @@
                         </label>
                     @endif
                     <div class="table-responsive">
-                        @php($columns = ['view' => 'Ver', 'create' => 'Crear', 'edit' => 'Editar', 'delete' => 'Eliminar', 'export' => 'Exportar', 'assign' => 'Asignar', 'status' => 'Cambiar estado', 'movement' => 'Mover stock', 'request' => 'Solicitar', 'stamp' => 'Gestionar sello', 'dispense' => 'Confirmar entrega', 'valuation' => 'Valorizar'])
+                        @php($columns = ['view' => 'Ver', 'create' => 'Crear', 'edit' => 'Editar', 'delete' => 'Eliminar', 'cancel' => 'Anular', 'export' => 'Exportar', 'assign' => 'Asignar', 'status' => 'Cambiar estado', 'movement' => 'Mover stock', 'request' => 'Solicitar', 'stamp' => 'Gestionar sello', 'dispense' => 'Confirmar entrega', 'reverse' => 'Revertir', 'approve' => 'Aprobar', 'valuation' => 'Valorizar'])
                         <table class="table table-bordered align-middle mb-0">
                             <thead class="table-primary">
                                 <tr>

@@ -1,4 +1,4 @@
-@php($canDispense = !$recipe->dispensing_completed_at && auth()->user()->hasPermission('pharmacy.dispense'))
+@php($canDispense = !$recipe->dispensing_completed_at && !$recipe->reversed_at && auth()->user()->hasPermission('pharmacy.dispense'))
 @php($restoreInput = $errors->any() && (string) old('detail_recipe') === (string) $recipe->id)
 <div class="modal fade" id="pharmacy-detail-{{ $recipe->id }}" tabindex="-1" aria-labelledby="pharmacy-title-{{ $recipe->id }}">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -112,6 +112,18 @@
                         <span x-text="partial ? 'Confirmar entrega parcial' : 'Confirmar entrega completa'">Confirmar entrega</span>
                     </button>
                 </form>
+            @endif
+            @if ($recipe->dispensing_completed_at && !$recipe->reversed_at && auth()->user()->hasPermission('pharmacy.reverse'))
+                <hr>
+                <form method="POST" action="{{ route('pharmacy.reversal.request', $recipe->id) }}">
+                    @csrf
+                    <label class="form-label fw-semibold" for="reverse-reason-{{ $recipe->id }}">Motivo de reversión de la entrega</label>
+                    <textarea class="form-control mb-2" id="reverse-reason-{{ $recipe->id }}" name="reason" rows="3" minlength="20" maxlength="1000" required></textarea>
+                    <p class="small text-body-secondary">La entrega original permanecerá en el historial. Si el supervisor autoriza, se generarán movimientos de devolución.</p>
+                    <button class="btn btn-outline-danger btn-sm" type="submit"><i class="fa-solid fa-rotate-left me-1"></i>Solicitar reversión</button>
+                </form>
+            @elseif ($recipe->reversed_at)
+                <p class="alert alert-warning mb-0">Esta entrega fue revertida el {{ \Illuminate\Support\Carbon::parse($recipe->reversed_at)->format('d/m/Y H:i') }}.</p>
             @endif
             </div>
         </div>

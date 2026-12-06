@@ -238,7 +238,9 @@ class ClinicalHistoryTest extends TestCase
         $longRecipe = $this->get(route('clinical-history.prescriptions.pdf', [$order, $recipe->id]))->assertOk();
         $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $longRecipe->getContent()));
         $this->assertGreaterThanOrEqual(2, substr_count($recipePdf->getContent(), '/Subtype /Image'));
-        $this->delete(route('attention-orders.destroy', $order))->assertSessionHasErrors('order');
+        $this->post(route('attention-orders.cancellation.request', $order), [
+            'reason' => 'Intento de anulación de una orden que ya tiene receta.',
+        ])->assertSessionHasErrors('authorization');
 
         $viewer = User::factory()->create(['role_id' => Role::create([
             'name' => 'Consulta clínica', 'permissions' => ['clinical-history.view'],

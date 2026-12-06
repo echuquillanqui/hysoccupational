@@ -10,6 +10,7 @@ class PageContext
         'home*' => 'Panel gerencial',
         'roles.*' => 'Roles y permisos',
         'access.*' => 'Usuarios',
+        'authorizations.*' => 'Autorizaciones',
         'configuration.*' => 'Configuración',
         'contractors.*' => 'Contratistas',
         'patients.*' => 'Pacientes',

@@ -1,4 +1,6 @@
-@if ($prescription->dispensing_completed_at)
+@if ($prescription->reversed_at ?? null)
+    <span class="badge text-bg-danger">Revertida</span>
+@elseif ($prescription->dispensing_completed_at)
     <span class="badge text-bg-success">ENTREGADO</span>
     <small class="d-block text-body-secondary">Entrega completa</small>
 @elseif ($prescription->dispensed_at)

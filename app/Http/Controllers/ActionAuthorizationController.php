@@ -1,0 +1,204 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ActionAuthorization;
+use App\Support\WorkSite;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+class ActionAuthorizationController extends Controller
+{
+    public function index(Request $request)
+    {
+        $site = WorkSite::current($request);
+        abort_unless($site, 403);
+        $this->expireCodes();
+        $canApprove = $request->user()->hasPermission('authorizations.approve');
+        $query = ActionAuthorization::with(['requester:id,name', 'approver:id,name'])
+            ->where('site_id', $site->id)->latest('id');
+        if (!$canApprove) {
+            $query->where('requested_by', $request->user()->id);
+        }
+
+        return view('authorizations.index', [
+            'requests' => $query->paginate(20), 'site' => $site, 'canApprove' => $canApprove,
+        ]);
+    }
+
+    public function requestOrder(Request $request, int $order)
+    {
+        $this->expireCodes();
+        $data = $request->validate(['reason' => ['required', 'string', 'min:20', 'max:1000']]);
+        $site = WorkSite::current($request);
+        abort_unless($site, 403);
+        $error = DB::transaction(function () use ($request, $site, $order, $data) {
+            $record = DB::table('attention_orders')->where('id', $order)->where('site_id', $site->id)
+                ->whereNull('deleted_at')->lockForUpdate()->first();
+            abort_unless($record, 404);
+            if (DB::table('clinical_entries')->where('attention_order_id', $order)->where('is_draft', false)->whereNull('deleted_at')->exists()
+                || DB::table('prescriptions')->where('attention_order_id', $order)->exists()) {
+                return 'La orden tiene evoluciones clínicas o recetas y no puede anularse.';
+            }
+            if ($this->activeRequest(ActionAuthorization::ORDER_CANCEL, 'attention_order_id', $order)->exists()) {
+                return 'Ya existe una solicitud activa para esta orden.';
+            }
+            ActionAuthorization::create([
+                'site_id' => $site->id, 'type' => ActionAuthorization::ORDER_CANCEL,
+                'attention_order_id' => $order, 'requested_by' => $request->user()->id,
+                'requested_ip' => $request->ip(), 'reason' => trim($data['reason']),
+            ]);
+            return null;
+        }, 3);
+
+        return $error ? back()->withErrors(['authorization' => $error])
+            : redirect()->route('authorizations.index')->with('status', 'Solicitud enviada al supervisor.');
+    }
+
+    public function requestPrescription(Request $request, int $prescription)
+    {
+        $this->expireCodes();
+        $data = $request->validate(['reason' => ['required', 'string', 'min:20', 'max:1000']]);
+        $site = WorkSite::current($request);
+        abort_unless($site, 403);
+        $error = DB::transaction(function () use ($request, $site, $prescription, $data) {
+            $record = DB::table('prescriptions as r')->join('attention_orders as o', 'o.id', '=', 'r.attention_order_id')
+                ->where('r.id', $prescription)->where('o.site_id', $site->id)->whereNotNull('r.dispensed_at')
+                ->whereNull('r.reversed_at')->lockForUpdate()->first(['r.id']);
+            abort_unless($record, 404);
+            if ($this->activeRequest(ActionAuthorization::PRESCRIPTION_REVERSE, 'prescription_id', $prescription)->exists()) {
+                return 'Ya existe una solicitud activa para esta receta.';
+            }
+            ActionAuthorization::create([
+                'site_id' => $site->id, 'type' => ActionAuthorization::PRESCRIPTION_REVERSE,
+                'prescription_id' => $prescription, 'requested_by' => $request->user()->id,
+                'requested_ip' => $request->ip(), 'reason' => trim($data['reason']),
+            ]);
+            return null;
+        }, 3);
+
+        return $error ? back()->withErrors(['authorization' => $error])
+            : redirect()->route('authorizations.index')->with('status', 'Solicitud enviada al supervisor.');
+    }
+
+    public function approve(Request $request, ActionAuthorization $authorization)
+    {
+        $site = WorkSite::current($request);
+        abort_unless($site && $authorization->site_id === $site->id, 404);
+        abort_if($authorization->requested_by === $request->user()->id, 403, 'No puedes aprobar tu propia solicitud.');
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        DB::transaction(function () use ($request, $authorization, $code) {
+            $locked = ActionAuthorization::whereKey($authorization->id)->where('status', 'pending')->lockForUpdate()->firstOrFail();
+            $locked->update([
+                'status' => 'approved', 'approved_by' => $request->user()->id,
+                'approved_ip' => $request->ip(),
+                'code_hash' => Hash::make($code), 'code_expires_at' => now()->addMinutes(5),
+                'failed_attempts' => 0, 'approved_at' => now(),
+            ]);
+        });
+
+        return back()->with('status', 'Solicitud aprobada. Comparte el código con el solicitante.')
+            ->with('authorization_code', $code)->with('authorization_id', $authorization->id);
+    }
+
+    public function reject(Request $request, ActionAuthorization $authorization)
+    {
+        $data = $request->validate(['rejection_reason' => ['required', 'string', 'min:10', 'max:500']]);
+        $site = WorkSite::current($request);
+        abort_unless($site && $authorization->site_id === $site->id, 404);
+        abort_if($authorization->requested_by === $request->user()->id, 403);
+        ActionAuthorization::whereKey($authorization->id)->where('status', 'pending')->update([
+            'status' => 'rejected', 'rejected_at' => now(), 'rejected_by' => $request->user()->id,
+            'rejection_reason' => trim($data['rejection_reason']),
+        ]);
+        return back()->with('status', 'Solicitud rechazada.');
+    }
+
+    public function execute(Request $request, ActionAuthorization $authorization)
+    {
+        $data = $request->validate(['code' => ['required', 'digits:6']]);
+        $result = DB::transaction(function () use ($request, $authorization, $data) {
+            $locked = ActionAuthorization::whereKey($authorization->id)->lockForUpdate()->firstOrFail();
+            abort_unless($locked->requested_by === $request->user()->id, 403);
+            $requiredPermission = $locked->type === ActionAuthorization::ORDER_CANCEL
+                ? 'attention-orders.cancel' : 'pharmacy.reverse';
+            abort_unless($request->user()->hasPermission($requiredPermission), 403);
+            if ($locked->status !== 'approved') {
+                return 'La solicitud ya no tiene un código activo.';
+            }
+            if (!$locked->code_expires_at || $locked->code_expires_at->isPast()) {
+                $locked->update(['status' => 'expired', 'code_hash' => null]);
+                return 'El código venció. Presenta una nueva solicitud.';
+            }
+            if (!Hash::check($data['code'], $locked->code_hash)) {
+                $attempts = $locked->failed_attempts + 1;
+                $locked->update([
+                    'failed_attempts' => $attempts, 'status' => $attempts >= 3 ? 'expired' : 'approved',
+                    'code_hash' => $attempts >= 3 ? null : $locked->code_hash,
+                ]);
+                return $attempts >= 3 ? 'Código bloqueado tras tres intentos.' : 'Código incorrecto.';
+            }
+            $locked->type === ActionAuthorization::ORDER_CANCEL
+                ? $this->cancelOrder($locked, $request->user()->id)
+                : $this->reversePrescription($locked, $request->user()->id);
+            $locked->update([
+                'status' => 'executed', 'executed_at' => now(), 'executed_by' => $request->user()->id,
+                'executed_ip' => $request->ip(),
+                'code_hash' => null,
+            ]);
+            return null;
+        }, 3);
+
+        return $result ? back()->withErrors(['code' => $result])
+            : redirect()->route('authorizations.index')->with('status', 'Acción ejecutada y registrada en la auditoría.');
+    }
+
+    private function cancelOrder(ActionAuthorization $authorization, int $user): void
+    {
+        abort_if(DB::table('clinical_entries')->where('attention_order_id', $authorization->attention_order_id)
+            ->where('is_draft', false)->whereNull('deleted_at')->exists()
+            || DB::table('prescriptions')->where('attention_order_id', $authorization->attention_order_id)->exists(),
+            409, 'La orden recibió información clínica después de la solicitud y ya no puede anularse.');
+        $updated = DB::table('attention_orders')->where('id', $authorization->attention_order_id)
+            ->where('site_id', $authorization->site_id)->whereNull('deleted_at')->update([
+                'deleted_at' => now(), 'deleted_by' => $user, 'updated_at' => now(),
+            ]);
+        abort_unless($updated, 409, 'La orden ya no está disponible.');
+    }
+
+    private function reversePrescription(ActionAuthorization $authorization, int $user): void
+    {
+        $recipe = DB::table('prescriptions')->where('id', $authorization->prescription_id)
+            ->whereNull('reversed_at')->lockForUpdate()->first();
+        abort_unless($recipe, 409, 'La receta ya fue revertida.');
+        $quantities = DB::table('medication_movements')->where('prescription_id', $recipe->id)
+            ->select('medication_id')->selectRaw("SUM(CASE WHEN type = 'salida' THEN quantity ELSE -quantity END) quantity")
+            ->groupBy('medication_id')->havingRaw('quantity > 0')->orderBy('medication_id')->get();
+        foreach ($quantities as $quantity) {
+            $medication = DB::table('medications')->where('id', $quantity->medication_id)->lockForUpdate()->first();
+            abort_unless($medication && (int) $medication->site_id === (int) $authorization->site_id, 409);
+            $stock = (int) $medication->stock + (int) $quantity->quantity;
+            DB::table('medications')->where('id', $medication->id)->update(['stock' => $stock, 'updated_at' => now()]);
+            DB::table('medication_movements')->insert([
+                'medication_id' => $medication->id, 'user_id' => $user, 'prescription_id' => $recipe->id,
+                'action_authorization_id' => $authorization->id,
+                'type' => 'entrada', 'quantity' => $quantity->quantity, 'stock_after' => $stock,
+                'occurred_on' => today('America/Lima'), 'reason' => 'Reversión autorizada de receta',
+                'partial_reason' => $authorization->reason, 'created_at' => now(),
+            ]);
+        }
+        DB::table('prescriptions')->where('id', $recipe->id)->update(['reversed_at' => now(), 'reversed_by' => $user]);
+    }
+
+    private function activeRequest(string $type, string $column, int $id)
+    {
+        return ActionAuthorization::where('type', $type)->where($column, $id)->whereIn('status', ['pending', 'approved']);
+    }
+
+    private function expireCodes(): void
+    {
+        ActionAuthorization::where('status', 'approved')->where('code_expires_at', '<', now())
+            ->update(['status' => 'expired', 'code_hash' => null]);
+    }
+}

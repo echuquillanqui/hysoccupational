@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AccessController;
+use App\Http\Controllers\ActionAuthorizationController;
 use App\Http\Controllers\AttentionOrderController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\ClinicalHistoryController;
@@ -28,6 +29,8 @@ Route::middleware(['auth', RequirePermission::class.':pharmacy.view'])->prefix('
     Route::get('/', [PharmacyController::class, 'index'])->name('index');
     Route::post('recetas/{prescription}/entregar', [PharmacyController::class, 'dispense'])->whereNumber('prescription')
         ->middleware(RequirePermission::class.':pharmacy.dispense')->name('dispense');
+    Route::post('recetas/{prescription}/solicitar-reversion', [ActionAuthorizationController::class, 'requestPrescription'])
+        ->whereNumber('prescription')->middleware(RequirePermission::class.':pharmacy.reverse')->name('reversal.request');
 });
 
 Route::get('atenciones/medicina', [ClinicalHistoryController::class, 'queue'])
@@ -69,14 +72,23 @@ Route::middleware(['auth', RequirePermission::class.':attention-orders.view'])->
         ->middleware(RequirePermission::class.':attention-orders.edit')->name('edit');
     Route::put('{order}', [AttentionOrderController::class, 'store'])->whereNumber('order')
         ->middleware(RequirePermission::class.':attention-orders.edit')->name('update');
-    Route::delete('{order}', [AttentionOrderController::class, 'destroy'])->whereNumber('order')
-        ->middleware(RequirePermission::class.':attention-orders.delete')->name('destroy');
+    Route::post('{order}/solicitar-anulacion', [ActionAuthorizationController::class, 'requestOrder'])->whereNumber('order')
+        ->middleware(RequirePermission::class.':attention-orders.cancel')->name('cancellation.request');
 });
 
 Route::middleware('auth')->group(function () {
     Route::get('marca/favicon', [BrandingController::class, 'favicon'])->name('branding.favicon');
     Route::get('sede-de-trabajo', [WorkSiteController::class, 'show'])->name('work-site.show');
     Route::post('sede-de-trabajo', [WorkSiteController::class, 'select'])->name('work-site.select');
+});
+
+Route::middleware('auth')->prefix('autorizaciones')->name('authorizations.')->group(function () {
+    Route::get('/', [ActionAuthorizationController::class, 'index'])->name('index');
+    Route::post('{authorization}/aprobar', [ActionAuthorizationController::class, 'approve'])
+        ->middleware(RequirePermission::class.':authorizations.approve')->name('approve');
+    Route::post('{authorization}/rechazar', [ActionAuthorizationController::class, 'reject'])
+        ->middleware(RequirePermission::class.':authorizations.approve')->name('reject');
+    Route::post('{authorization}/ejecutar', [ActionAuthorizationController::class, 'execute'])->name('execute');
 });
 
 Route::middleware(['auth', RequirePermission::class.':patients.view'])->prefix('atenciones/pacientes')->name('patients.')->group(function () {

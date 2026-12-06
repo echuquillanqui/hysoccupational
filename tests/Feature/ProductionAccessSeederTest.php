@@ -35,7 +35,7 @@ class ProductionAccessSeederTest extends TestCase
                 'attention-orders.view',
                 'attention-orders.create',
                 'attention-orders.edit',
-                'attention-orders.delete',
+                'attention-orders.cancel',
                 'contractors.view',
                 'contractors.create',
             ], Role::where('name', 'Admisión')->sole()->permissions);

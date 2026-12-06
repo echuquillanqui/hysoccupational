@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Company;
+use App\Models\ActionAuthorization;
 use App\Models\Patient;
 use App\Models\Role;
 use App\Models\User;
@@ -92,14 +93,26 @@ class AttentionOrderTest extends TestCase
         $this->actingAs($viewer)->get(route('attention-orders.index'))->assertOk()
             ->assertDontSee(route('attention-orders.edit', 1));
         $this->get(route('attention-orders.edit', 1))->assertForbidden();
-        $this->delete(route('attention-orders.destroy', 1))->assertForbidden();
+        $this->post(route('attention-orders.cancellation.request', 1), ['reason' => 'Solicitud no autorizada de prueba'])->assertForbidden();
 
         $this->actingAs($admin)->get(route('attention-orders.edit', 1))->assertOk()
             ->assertSee('Editar orden OA-000001')->assertSee('value="Superficie"', false);
         $this->put(route('attention-orders.update', 1), ['site_id' => $site->id, 'affiliation' => 'kolpa', 'reason' => 'Motivo actualizado'])
             ->assertRedirect(route('attention-orders.show', 1));
         $this->assertDatabaseHas('attention_orders', ['id' => 1, 'patient_id' => $patient->id, 'reason' => 'Motivo actualizado']);
-        $this->delete(route('attention-orders.destroy', 1))->assertRedirect(route('attention-orders.index'));
+        $this->post(route('attention-orders.cancellation.request', 1), [
+            'reason' => 'La orden fue registrada por duplicado y debe anularse.',
+        ])->assertRedirect(route('authorizations.index'));
+        $authorization = ActionAuthorization::sole();
+        $supervisor = User::factory()->create(['role_id' => Role::create([
+            'name' => 'Supervisor', 'permissions' => ['authorizations.view', 'authorizations.approve'],
+        ])->id]);
+        $supervisor->sites()->attach($site);
+        $response = $this->actingAs($supervisor)->post(route('authorizations.approve', $authorization));
+        $response->assertRedirect()->assertSessionHas('authorization_code');
+        $code = session('authorization_code');
+        $this->actingAs($admin)->post(route('authorizations.execute', $authorization), ['code' => $code])
+            ->assertRedirect(route('authorizations.index'));
         $this->assertSoftDeleted('attention_orders', ['id' => 1, 'deleted_by' => $admin->id]);
         $this->get(route('attention-orders.show', 1))->assertNotFound();
         $this->travelTo(Carbon::parse('2026-12-01 23:59', 'America/Lima'));

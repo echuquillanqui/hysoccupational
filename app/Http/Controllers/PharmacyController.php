@@ -23,7 +23,7 @@ class PharmacyController extends Controller
         if ($site) {
             $query = $this->prescriptions($site->id)
                 ->join('patients as p', 'p.id', '=', 'o.patient_id')
-                ->select('r.id', 'r.created_at', 'r.dispensed_at', 'r.dispensing_completed_at', 'p.first_names', 'p.last_names', 'p.document_number');
+                ->select('r.id', 'r.created_at', 'r.dispensed_at', 'r.dispensing_completed_at', 'r.reversed_at', 'p.first_names', 'p.last_names', 'p.document_number');
             if ($status === 'dispensed') {
                 $query->whereNotNull('r.dispensing_completed_at')->orderByDesc('r.dispensed_at')->orderByDesc('r.id');
             } else {

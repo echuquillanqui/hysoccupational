@@ -13,10 +13,11 @@ class Role extends Model
         'Configuración empresarial' => ['view' => 'configuration.view', 'create' => 'configuration.create', 'edit' => 'configuration.edit', 'delete' => 'configuration.delete'],
         'Logística' => ['view' => 'logistics.view', 'create' => 'logistics.create', 'edit' => 'logistics.edit', 'export' => 'logistics.export', 'status' => 'logistics.status', 'movement' => 'logistics.movement', 'request' => 'logistics.request', 'valuation' => 'logistics.valuation'],
         'Pacientes' => ['view' => 'patients.view', 'create' => 'patients.create', 'edit' => 'patients.edit', 'status' => 'patients.status'],
-        'Órdenes de atención' => ['view' => 'attention-orders.view', 'create' => 'attention-orders.create', 'edit' => 'attention-orders.edit', 'delete' => 'attention-orders.delete'],
+        'Órdenes de atención' => ['view' => 'attention-orders.view', 'create' => 'attention-orders.create', 'edit' => 'attention-orders.edit', 'cancel' => 'attention-orders.cancel'],
         'Medicina e historia clínica' => ['view' => 'clinical-history.view', 'edit' => 'clinical-history.edit', 'delete' => 'clinical-history.delete', 'status' => 'clinical-history.status'],
         'Contratistas' => ['view' => 'contractors.view', 'create' => 'contractors.create'],
-        'Farmacia' => ['view' => 'pharmacy.view', 'dispense' => 'pharmacy.dispense'],
+        'Farmacia' => ['view' => 'pharmacy.view', 'dispense' => 'pharmacy.dispense', 'reverse' => 'pharmacy.reverse'],
+        'Autorizaciones' => ['view' => 'authorizations.view', 'approve' => 'authorizations.approve'],
         'Valorización de atenciones' => ['view' => 'valuation.attentions.view'],
     ];
 
@@ -39,12 +40,15 @@ class Role extends Model
                 'users.assign', 'users.status', 'users.stamp',
                 'configuration.view', 'configuration.create', 'configuration.edit', 'configuration.delete',
                 'contractors.view', 'contractors.create',
+                'attention-orders.cancel', 'pharmacy.reverse',
+                'authorizations.view', 'authorizations.approve',
             ],
             'Gerencia' => [
                 'dashboard.view', 'dashboard.export',
                 'configuration.view',
                 'logistics.view', 'logistics.valuation',
                 'valuation.attentions.view',
+                'authorizations.view', 'authorizations.approve',
             ],
             'Logística' => [
                 'configuration.view',
@@ -68,11 +72,11 @@ class Role extends Model
             ],
             'Admisión' => [
                 'patients.view', 'patients.create', 'patients.edit', 'patients.status',
-                'attention-orders.view', 'attention-orders.create', 'attention-orders.edit', 'attention-orders.delete',
+                'attention-orders.view', 'attention-orders.create', 'attention-orders.edit', 'attention-orders.cancel',
                 'contractors.view', 'contractors.create',
             ],
             'Farmacia' => [
-                'pharmacy.view', 'pharmacy.dispense',
+                'pharmacy.view', 'pharmacy.dispense', 'pharmacy.reverse',
             ],
             'Seguridad y salud ocupacional' => [
                 'dashboard.view', 'dashboard.export',

@@ -29,7 +29,7 @@ class ResolveWorkSite
             WorkSite::select($request, $site);
         } else {
             $request->session()->forget(WorkSite::SESSION_KEY);
-            if ($sample->count() > 1 && $request->routeIs('home', 'home.export', 'patients.*', 'attention-orders.*', 'clinical-history.*', 'logistics.*', 'contractors.*')) {
+            if ($sample->count() > 1 && $request->routeIs('home', 'home.export', 'patients.*', 'attention-orders.*', 'clinical-history.*', 'logistics.*', 'contractors.*', 'pharmacy.*', 'authorizations.*')) {
                 return redirect()->route('work-site.show');
             }
         }
