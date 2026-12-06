@@ -1,11 +1,18 @@
-// Paleta institucional de Clínicas H&S, compartida por el CRM.
-$hs-navy: #1d315c;
-$hs-cyan: #27b2dc;
-$primary: $hs-navy;
-$info: $hs-cyan;
-$body-bg: #f4f8fc;
-$body-color: #172641;
+// CORK light adaptado a la identidad de Clínicas H&S y Bootstrap 5.
+$hs-navy: #1b2e4b;
+$hs-cyan: #4361ee;
+$primary: #4361ee;
+$info: #2196f3;
+$success: #00ab55;
+$warning: #e2a03f;
+$danger: #e7515a;
+$body-bg: #f1f2f3;
+$body-color: #3b3f5c;
 $link-color: $primary;
-$focus-ring-color: rgba($hs-cyan, .35);
-$input-focus-border-color: $hs-cyan;
-$font-family-sans-serif: system-ui, -apple-system, "Segoe UI", sans-serif;
+$focus-ring-color: rgba($primary, .2);
+$input-focus-border-color: $primary;
+$border-color: #e0e6ed;
+$border-radius: .5rem;
+$border-radius-lg: .75rem;
+$box-shadow-sm: 0 1px 15px 1px rgba(52, 40, 104, .08);
+$font-family-sans-serif: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;

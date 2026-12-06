@@ -17,7 +17,7 @@
     @endif
     @vite(['resources/sass/app.scss', 'resources/js/app.js'])
 </head>
-<body>
+<body class="cork-light">
     @if (session('status'))
         <span hidden data-toast-success>{{ session('status') }}</span>
         @auth
@@ -28,12 +28,12 @@
         <span hidden data-toast-warning>Revisa los datos indicados en el formulario.</span>
     @endif
 @auth
-    <div class="crm-shell d-flex" x-data="{ expanded: false }">
-        <aside class="crm-sidebar text-white bg-primary p-2" :class="{ 'is-expanded': expanded }">
-            <button type="button" class="btn btn-outline-light crm-nav-item mb-3" @click="expanded = !expanded"
+    <div class="crm-shell d-flex" x-data="{ expanded: window.innerWidth >= 992 }">
+        <aside class="crm-sidebar p-2" :class="{ 'is-expanded': expanded }">
+            <button type="button" class="crm-brand crm-nav-item mb-3" @click="expanded = !expanded"
                 :aria-expanded="expanded.toString()" aria-controls="crm-nav" aria-label="Expandir o contraer menú" title="Menú">
-                <i class="fa-solid fa-bars" aria-hidden="true"></i>
-                <span x-show="expanded" x-cloak>{{ $applicationName }}</span>
+                <span class="crm-brand-mark"><i class="fa-solid fa-bars" aria-hidden="true"></i></span>
+                <span x-show="expanded" x-cloak class="fw-bold text-truncate">{{ $applicationName }}</span>
             </button>
             <nav id="crm-nav" class="d-grid gap-2 mb-3" aria-label="Navegación principal">
                 @foreach (config('crm_modules') as $key => $module)
@@ -47,22 +47,22 @@
                     @endphp
                     @if ($links)
                         <div x-data="{ open: @js($active) }">
-                            <button type="button" class="crm-nav-item btn {{ $active ? 'btn-light' : 'btn-outline-light' }}"
+                            <button type="button" class="crm-module-button crm-nav-item {{ $active ? 'is-active' : '' }}"
                                 @click="if (!expanded) { expanded = true; open = true } else { open = !open }"
                                 :aria-expanded="(expanded && open).toString()" aria-controls="module-{{ $key }}"
                                 aria-label="{{ $module['label'] }}" title="{{ $module['label'] }}">
                                 <i class="fa-solid {{ $module['icon'] }}" aria-hidden="true"></i>
                                 <span x-show="expanded" x-cloak class="text-wrap">{{ $module['label'] }}</span>
                             </button>
-                            <ul id="module-{{ $key }}" class="list-unstyled ps-2 mt-1 mb-0" x-show="expanded && open" x-cloak>
+                            <ul id="module-{{ $key }}" class="crm-subnav list-unstyled ps-2 mt-1 mb-1" x-show="expanded && open" x-cloak>
                                 @foreach ($links as [$routeName, $permission, $label])
-                                    <li><a class="d-block py-1 px-2 rounded text-white {{ request()->routeIs($routeName) ? 'fw-bold' : 'text-decoration-none' }}"
+                                    <li><a class="crm-subnav-link {{ request()->routeIs($routeName) ? 'is-active' : '' }}"
                                         href="{{ route($routeName) }}" @if(request()->routeIs($routeName)) aria-current="page" @endif>{{ $label }}</a></li>
                                 @endforeach
                             </ul>
                         </div>
                     @elseif ($admin)
-                        <a class="crm-nav-item btn {{ $active ? 'btn-light' : 'btn-outline-light' }}"
+                        <a class="crm-planned-link crm-nav-item {{ $active ? 'is-active' : '' }}"
                             href="{{ route('modules.overview', $key) }}" title="{{ $module['label'] }} · Planeado" aria-label="{{ $module['label'] }} · Planeado"
                             @if($active) aria-current="page" @endif>
                             <i class="fa-solid {{ $module['icon'] }}" aria-hidden="true"></i>
@@ -73,26 +73,31 @@
             </nav>
             <form action="{{ route('logout') }}" method="POST" data-confirm-logout class="mt-auto">
                 @csrf
-                <button type="submit" class="btn btn-outline-light crm-nav-item" title="Cerrar sesión" aria-label="Cerrar sesión">
+                <button type="submit" class="crm-logout crm-nav-item" title="Cerrar sesión" aria-label="Cerrar sesión">
                     <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                     <span x-show="expanded" x-cloak>Cerrar sesión</span>
                 </button>
             </form>
         </aside>
         <div class="crm-main flex-grow-1">
-            <header class="bg-white border-bottom px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <header class="crm-topbar px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     @if ($workSiteHeader)
-                        <span class="badge text-bg-primary text-wrap"><i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i>{{ $workSiteHeader->company->legal_name }} · {{ $workSiteHeader->name }}</span>
+                        <span class="crm-site-chip text-wrap"><i class="fa-solid fa-location-dot me-2 text-primary" aria-hidden="true"></i>{{ $workSiteHeader->company->legal_name }} · {{ $workSiteHeader->name }}</span>
                     @endif
                     @if (request()->attributes->get('can_change_work_site') && !request()->routeIs('work-site.*'))
                         <a class="small fw-semibold" href="{{ route('work-site.show') }}">{{ $workSiteHeader ? 'Cambiar sede' : 'Seleccionar sede' }}</a>
                     @endif
                 </div>
-                <span class="fw-semibold ms-auto">{{ auth()->user()->name }}</span>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <span class="crm-user-name fw-semibold">{{ auth()->user()->name }}</span>
+                    <span class="crm-user-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
+                </div>
             </header>
             <main class="crm-content">@yield('content')</main>
         </div>
+        <button class="crm-mobile-backdrop" type="button" x-show="expanded && window.innerWidth < 576" x-cloak
+            @click="expanded = false" aria-label="Cerrar menú"></button>
     </div>
 @else
     <header class="bg-white border-bottom py-2">

@@ -6,9 +6,11 @@
     gap: .65rem;
     border-radius: .85rem;
     padding: .7rem clamp(.75rem, 1.8vw, 1.35rem);
-    color: #fff;
-    background: radial-gradient(ellipse at 100% 100%, #286486, transparent 75%), $hs-navy;
-    border-inline-start: .25rem solid $hs-cyan;
+    color: #3b3f5c;
+    background: #fff;
+    border: 1px solid #e0e6ed;
+    border-inline-start: .25rem solid $primary;
+    box-shadow: 0 1px 15px 1px rgba(52, 40, 104, .08);
 }
 
 .configuration-heading {
@@ -17,9 +19,9 @@
 }
 
 .configuration-heading h1 { font-size: clamp(1.25rem, 2vw, 1.65rem); font-weight: 750; }
-.configuration-heading p { color: #dceaf5; font-size: .875rem; }
-.configuration-back { color: #fff; display: inline-block; margin-bottom: .3rem; font-size: .875rem; }
-.configuration-back:hover { color: #dceaf5; }
+.configuration-heading p { color: #6b7280; font-size: .875rem; }
+.configuration-back { color: $primary; display: inline-block; margin-bottom: .3rem; font-size: .875rem; }
+.configuration-back:hover { color: darken($primary, 10%); }
 .configuration-create { font-weight: 700; min-height: 2.75rem; }
 
 .crm-content .configuration-header { margin-bottom: 1rem !important; }
@@ -38,9 +40,9 @@
 
 .configuration-directory {
     background: #fff;
-    border: 1px solid #dce7ef;
-    border-radius: 1.15rem;
-    box-shadow: 0 .5rem 1.5rem rgba($hs-navy, .07);
+    border: 1px solid #e0e6ed;
+    border-radius: .75rem;
+    box-shadow: 0 1px 15px 1px rgba(52, 40, 104, .08);
     overflow: hidden;
 }
 
