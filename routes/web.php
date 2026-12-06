@@ -1,0 +1,161 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AccessController;
+use App\Http\Controllers\AttentionOrderController;
+use App\Http\Controllers\ClinicalHistoryController;
+use App\Http\Controllers\MedicalStampController;
+use App\Http\Controllers\CompanyConfigurationController;
+use App\Http\Controllers\ContractorController;
+use App\Http\Controllers\LogisticsController;
+use App\Http\Controllers\PatientController;
+use App\Http\Controllers\PharmacyController;
+use App\Http\Controllers\ValuationController;
+use App\Http\Controllers\WorkSiteController;
+use App\Http\Middleware\RequirePermission;
+
+Route::get('/', function () {
+    return redirect()->route(auth()->check() ? 'home' : 'login');
+});
+
+Auth::routes();
+
+Route::middleware(['auth', RequirePermission::class.':logistics.valuation,valuation.attentions.view'])
+    ->get('valorizacion', [ValuationController::class, 'index'])->name('valuation.index');
+
+Route::middleware(['auth', RequirePermission::class.':pharmacy.view'])->prefix('farmacia')->name('pharmacy.')->group(function () {
+    Route::get('/', [PharmacyController::class, 'index'])->name('index');
+    Route::post('recetas/{prescription}/entregar', [PharmacyController::class, 'dispense'])->whereNumber('prescription')
+        ->middleware(RequirePermission::class.':pharmacy.dispense')->name('dispense');
+});
+
+Route::get('atenciones/medicina', [ClinicalHistoryController::class, 'queue'])
+    ->middleware(['auth', RequirePermission::class.':clinical-history.view'])->name('clinical-history.queue');
+Route::get('atenciones/medicina/cie10', [ClinicalHistoryController::class, 'searchCie10'])
+    ->middleware(['auth', RequirePermission::class.':clinical-history.view', RequirePermission::class.':clinical-history.edit'])
+    ->name('clinical-history.cie10');
+
+Route::middleware(['auth', RequirePermission::class.':clinical-history.view'])
+    ->prefix('atenciones/ordenes/{order}/historia')->where(['order' => '[0-9]+', 'entry' => '[0-9]+'])
+    ->name('clinical-history.')->group(function () {
+        Route::get('/', [ClinicalHistoryController::class, 'index'])->name('index');
+        Route::get('pdf', [ClinicalHistoryController::class, 'pdf'])->name('pdf');
+        Route::post('recetas', [ClinicalHistoryController::class, 'savePrescription'])
+            ->middleware(RequirePermission::class.':clinical-history.edit')->name('prescriptions.store');
+        Route::get('recetas/{prescription}/pdf', [ClinicalHistoryController::class, 'prescriptionPdf'])
+            ->whereNumber('prescription')->name('prescriptions.pdf');
+        Route::put('descanso-medico', [ClinicalHistoryController::class, 'saveMedicalLeave'])
+            ->middleware(RequirePermission::class.':clinical-history.edit')->name('medical-leave.save');
+        Route::get('descanso-medico/pdf', [ClinicalHistoryController::class, 'medicalLeavePdf'])->name('medical-leave.pdf');
+        Route::put('dieta', [ClinicalHistoryController::class, 'saveDiet'])
+            ->middleware(RequirePermission::class.':clinical-history.edit')->name('diet.save');
+        Route::get('dieta/pdf', [ClinicalHistoryController::class, 'dietPdf'])->name('diet.pdf');
+        Route::post('finalizar', [ClinicalHistoryController::class, 'complete'])->middleware(RequirePermission::class.':clinical-history.status')->name('complete');
+        Route::get('{entry}', [ClinicalHistoryController::class, 'show'])->name('show');
+        Route::get('{entry}/editar', [ClinicalHistoryController::class, 'form'])->middleware(RequirePermission::class.':clinical-history.edit')->name('edit');
+        Route::put('{entry}', [ClinicalHistoryController::class, 'save'])->middleware(RequirePermission::class.':clinical-history.edit')->name('update');
+        Route::delete('{entry}', [ClinicalHistoryController::class, 'destroy'])->middleware(RequirePermission::class.':clinical-history.delete')->name('destroy');
+    });
+
+Route::middleware(['auth', RequirePermission::class.':attention-orders.view'])->prefix('atenciones/ordenes')->name('attention-orders.')->group(function () {
+    Route::get('/', [AttentionOrderController::class, 'index'])->name('index');
+    Route::get('nueva', [AttentionOrderController::class, 'form'])->middleware(RequirePermission::class.':attention-orders.create')->name('create');
+    Route::get('buscar-pacientes', [AttentionOrderController::class, 'search'])->middleware(RequirePermission::class.':attention-orders.create')->name('search');
+    Route::post('catalogo-laboral', [AttentionOrderController::class, 'addCatalogItem'])->middleware(RequirePermission::class.':attention-orders.create,attention-orders.edit')->name('catalog.store');
+    Route::post('/', [AttentionOrderController::class, 'store'])->middleware(RequirePermission::class.':attention-orders.create')->name('store');
+    Route::get('{order}', [AttentionOrderController::class, 'show'])->whereNumber('order')->name('show');
+    Route::get('{order}/editar', [AttentionOrderController::class, 'edit'])->whereNumber('order')
+        ->middleware(RequirePermission::class.':attention-orders.edit')->name('edit');
+    Route::put('{order}', [AttentionOrderController::class, 'store'])->whereNumber('order')
+        ->middleware(RequirePermission::class.':attention-orders.edit')->name('update');
+    Route::delete('{order}', [AttentionOrderController::class, 'destroy'])->whereNumber('order')
+        ->middleware(RequirePermission::class.':attention-orders.delete')->name('destroy');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::get('sede-de-trabajo', [WorkSiteController::class, 'show'])->name('work-site.show');
+    Route::post('sede-de-trabajo', [WorkSiteController::class, 'select'])->name('work-site.select');
+});
+
+Route::middleware(['auth', RequirePermission::class.':patients.view'])->prefix('atenciones/pacientes')->name('patients.')->group(function () {
+    Route::get('/', [PatientController::class, 'index'])->name('index');
+    Route::get('nuevo', [PatientController::class, 'form'])->middleware(RequirePermission::class.':patients.create')->name('create');
+    Route::post('/', [PatientController::class, 'save'])->middleware(RequirePermission::class.':patients.create')->name('store');
+    Route::get('{patient}', [PatientController::class, 'show'])->name('show');
+    Route::get('{patient}/editar', [PatientController::class, 'form'])->middleware(RequirePermission::class.':patients.edit')->name('edit');
+    Route::put('{patient}', [PatientController::class, 'save'])->middleware(RequirePermission::class.':patients.edit')->name('update');
+    Route::patch('{patient}/estado', [PatientController::class, 'status'])->middleware(RequirePermission::class.':patients.status')->name('status');
+});
+
+Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix('logistica')->name('logistics.')->group(function () {
+    Route::get('/', [LogisticsController::class, 'index'])->name('index');
+    Route::get('{site}/exportar/{format}', [LogisticsController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])
+        ->middleware(RequirePermission::class.':logistics.export')->name('export');
+    Route::post('{site}/medicamentos', [LogisticsController::class, 'saveMedication'])
+        ->middleware(RequirePermission::class.':logistics.create')->name('store');
+    Route::put('{site}/medicamentos/{medication}', [LogisticsController::class, 'saveMedication'])->whereNumber('medication')
+        ->middleware(RequirePermission::class.':logistics.edit')->name('update');
+    Route::patch('{site}/medicamentos/{medication}/estado', [LogisticsController::class, 'status'])->whereNumber('medication')
+        ->middleware(RequirePermission::class.':logistics.status')->name('status');
+    Route::post('{site}/medicamentos/{medication}/movimientos', [LogisticsController::class, 'movement'])->whereNumber('medication')
+        ->middleware(RequirePermission::class.':logistics.movement')->name('movement');
+    Route::post('{site}/solicitudes', [LogisticsController::class, 'saveRequest'])
+        ->middleware(RequirePermission::class.':logistics.request')->name('request');
+    Route::get('{site}/solicitudes/{order}/pdf', [LogisticsController::class, 'requestPdf'])->whereNumber('order')
+        ->middleware(RequirePermission::class.':logistics.export')->name('request.pdf');
+    Route::get('{site}/solicitudes/{order}/recepcion', [LogisticsController::class, 'receipt'])->whereNumber('order')->name('receipt');
+    Route::post('{site}/solicitudes/{order}/recepcion', [LogisticsController::class, 'saveReceipt'])->whereNumber('order')
+        ->middleware(RequirePermission::class.':logistics.movement')->name('receipt.store');
+    Route::get('{site}/solicitudes/{order}/recepcion/{receipt}/cargo', [LogisticsController::class, 'receiptEvidence'])
+        ->whereNumber(['order', 'receipt'])->name('receipt.evidence');
+});
+
+Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
+Route::get('/home/export/{format}', [App\Http\Controllers\HomeController::class, 'export'])
+    ->middleware(['auth', RequirePermission::class.':dashboard.export'])
+    ->whereIn('format', ['xlsx', 'pdf'])->name('home.export');
+
+Route::middleware('auth')->prefix('administracion')->group(function () {
+    Route::prefix('contratistas')->middleware(RequirePermission::class.':contractors.view')->name('contractors.')->group(function () {
+        Route::get('/', [ContractorController::class, 'index'])->name('index');
+        Route::post('/', [ContractorController::class, 'store'])->middleware(RequirePermission::class.':contractors.create')->name('store');
+    });
+    Route::prefix('configuracion')->middleware(RequirePermission::class.':configuration.view')->group(function () {
+        Route::get('/', [CompanyConfigurationController::class, 'index'])->name('configuration.index');
+        Route::get('empresas/{company}/logo', [CompanyConfigurationController::class, 'logo'])->name('configuration.companies.logo');
+        Route::middleware(RequirePermission::class.':configuration.create')->group(function () {
+            Route::post('empresas', [CompanyConfigurationController::class, 'storeCompany'])->name('configuration.companies.store');
+            Route::post('empresas/{company}/sedes', [CompanyConfigurationController::class, 'storeSite'])->name('configuration.sites.store');
+        });
+        Route::middleware(RequirePermission::class.':configuration.edit')->group(function () {
+            Route::put('empresas/{company}', [CompanyConfigurationController::class, 'storeCompany'])->name('configuration.companies.update');
+            Route::put('empresas/{company}/sedes/{site}', [CompanyConfigurationController::class, 'storeSite'])->name('configuration.sites.update');
+        });
+        Route::middleware(RequirePermission::class.':configuration.delete')->group(function () {
+            Route::delete('empresas/{company}', [CompanyConfigurationController::class, 'destroyCompany'])->name('configuration.companies.destroy');
+            Route::delete('empresas/{company}/sedes/{site}', [CompanyConfigurationController::class, 'destroySite'])->name('configuration.sites.destroy');
+        });
+    });
+    Route::get('modulos/{module}', function (string $module) {
+        abort_unless(request()->user()->is_system_admin, 403);
+        $definition = config('crm_modules')[$module] ?? null;
+        abort_unless($definition, 404);
+
+        return view('modules.overview', ['module' => $definition]);
+    })->name('modules.overview');
+    Route::get('roles', [AccessController::class, 'index'])->middleware(RequirePermission::class.':roles.view')->name('roles.index');
+    Route::post('roles', [AccessController::class, 'save'])->middleware(RequirePermission::class.':roles.create')->name('roles.store');
+    Route::put('roles/{role}', [AccessController::class, 'save'])->middleware(RequirePermission::class.':roles.edit')->name('roles.update');
+    Route::delete('roles/{role}', [AccessController::class, 'destroy'])->middleware(RequirePermission::class.':roles.delete')->name('roles.destroy');
+    Route::get('usuarios', [AccessController::class, 'users'])->middleware(RequirePermission::class.':users.view,users.create,users.edit,users.assign,users.delete,users.status,users.stamp')->name('access.users');
+    Route::get('usuarios/{user}/sello', [MedicalStampController::class, 'show'])
+        ->middleware(RequirePermission::class.':users.stamp')->name('access.users.stamp.show');
+    Route::post('usuarios/{user}/sello', [MedicalStampController::class, 'store'])
+        ->middleware(RequirePermission::class.':users.stamp')->name('access.users.stamp.store');
+    Route::post('usuarios', [AccessController::class, 'saveUser'])->middleware(RequirePermission::class.':users.create')->name('access.users.store');
+    Route::patch('usuarios/{user}', [AccessController::class, 'saveUser'])->middleware(RequirePermission::class.':users.edit')->name('access.users.update');
+    Route::get('usuarios/{user}/accesos', [AccessController::class, 'assignment'])->middleware(RequirePermission::class.':users.assign')->name('access.assignment');
+    Route::patch('usuarios/{user}/accesos', [AccessController::class, 'assign'])->middleware(RequirePermission::class.':users.assign')->name('access.assign');
+    Route::delete('usuarios/{user}', [AccessController::class, 'deleteUser'])->middleware(RequirePermission::class.':users.delete')->name('access.users.destroy');
+    Route::patch('usuarios/{user}/estado', [AccessController::class, 'changeStatus'])->middleware(RequirePermission::class.':users.status')->name('access.users.status');
+});

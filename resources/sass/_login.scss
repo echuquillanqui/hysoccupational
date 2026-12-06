@@ -1,0 +1,33 @@
+.login-shell {
+    min-height: 100dvh;
+}
+
+.login-brand {
+    color: white;
+    background:
+        radial-gradient(ellipse at 100% 100%, rgba($hs-cyan, .4), transparent 62%),
+        radial-gradient(circle at 104% 88%, transparent 40%, rgba($hs-cyan, .15) 40.3%, transparent 40.8%),
+        radial-gradient(circle at 104% 88%, transparent 47%, rgba($hs-cyan, .15) 47.3%, transparent 47.8%),
+        $hs-navy;
+}
+
+.login-brand-inner,
+.login-form-inner {
+    width: 100%;
+    max-width: 28rem;
+}
+
+.login-brand img {
+    width: 11rem;
+    height: auto;
+}
+
+.login-brand-rule {
+    width: 3rem;
+    height: .25rem;
+    background: $hs-cyan;
+}
+
+.login-brand-description {
+    color: #deebf7;
+}

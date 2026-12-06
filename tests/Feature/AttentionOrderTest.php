@@ -1,0 +1,112 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\Patient;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+class AttentionOrderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_patient_is_preselected_and_orders_reuse_labor_catalogs(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-01 23:59', 'America/Lima'));
+        $site = Company::create(['ruc' => '20123456789', 'legal_name' => 'Empresa'])->sites()->create(['name' => 'Principal']);
+        $admin = User::factory()->create(['is_system_admin' => true]);
+        $this->actingAs($admin);
+        $entry = route('attention-orders.create');
+        $this->get($entry)->assertOk()->assertSee('data-bs-target="#orderPatientNew"', false)->assertSee('Guardar y seleccionar')
+            ->assertDontSee('name="allergy_status"', false)->assertDontSee('name="work_area"', false);
+        $this->from($entry)->post(route('patients.store'), ['patient_modal' => '1', 'for_order' => '1', 'site_id' => $site->id])
+            ->assertRedirect($entry)->assertSessionHasErrorsIn('orderPatientNew', ['document_number']);
+        $this->get($entry)->assertOk()->assertSee('data-show-modal', false);
+        $this->get(route('patients.create', ['for_order' => 1]))->assertOk()->assertSee('name="for_order"', false);
+        $response = $this->post(route('patients.store'), [
+            'site_id' => $site->id, 'for_order' => '1', 'patient_modal' => '1', 'document_type' => 'dni', 'document_number' => '12345678',
+            'first_names' => 'Paciente', 'last_names' => 'Prueba', 'birth_date' => '1990-01-01',
+            'sex' => 'unspecified', 'patient_type' => 'employee', 'allergy_status' => 'unknown',
+            'work_area' => 'Superficie', 'job_title' => 'Operador de mina',
+        ])->assertSessionHasNoErrors();
+        $patient = Patient::sole();
+        $this->assertNull($patient->patient_type);
+        $this->assertNull($patient->allergy_status);
+        $this->assertNull($patient->work_area);
+        $this->assertNull($patient->job_title);
+        $next = route('attention-orders.create', ['patient' => $patient->id]);
+        $response->assertRedirect($next);
+        $this->postJson(route('attention-orders.catalog.store'), ['site_id' => $site->id, 'kind' => 'area', 'name' => 'Superficie'])
+            ->assertOk()->assertJsonPath('name', 'Superficie');
+        $this->postJson(route('attention-orders.catalog.store'), ['site_id' => $site->id, 'kind' => 'position', 'name' => 'Operador de mina'])
+            ->assertOk()->assertJsonPath('name', 'Operador de mina');
+        $this->get($next)->assertOk()->assertSee('Paciente Prueba')->assertSee('name="patient_id" value="'.$patient->id.'"', false)
+            ->assertSee('Agregar contrata')->assertSee('id="order-contractor" name="contractor" data-catalog-picker', false)
+            ->assertSee('Agregar área de trabajo')->assertSee('value="Superficie"', false)
+            ->assertSee('Agregar puesto de trabajo')->assertSee('value="Operador de mina"', false)
+            ->assertSee('data-bs-target="#orderPatientEdit"', false);
+
+        $this->getJson(route('attention-orders.search', ['q' => '1234']))
+            ->assertOk()->assertJsonPath('0.id', $patient->id);
+        $this->get(route('contractors.index'))->assertOk()->assertSee('Nueva contrata');
+        $this->post(route('contractors.store'), ['site_id' => $site->id, 'name' => 'Mi Contrata'])
+            ->assertRedirect(route('contractors.index', ['q' => 'Mi Contrata']));
+        $this->postJson(route('attention-orders.catalog.store'), ['site_id' => $site->id, 'kind' => 'contractor', 'name' => 'mi contrata'])
+            ->assertOk()->assertJsonPath('name', 'Mi Contrata');
+        $this->get(route('contractors.index'))->assertOk()->assertSee('Mi Contrata');
+        $this->get($next)->assertOk()->assertSee('value="Mi Contrata"', false);
+        $data = ['site_id' => $site->id, 'patient_id' => $patient->id, 'affiliation' => 'contractor', 'job_title' => 'Operador de mina', 'work_area' => 'Superficie'];
+        $this->post(route('attention-orders.store'), $data)->assertSessionHasErrors('contractor');
+        $this->post(route('attention-orders.store'), $data + ['contractor' => 'Mi Contrata'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('attention-orders.store'), array_replace($data, ['affiliation' => 'kolpa']))
+            ->assertSessionHasErrors(['patient_id' => 'Este paciente ya tiene registrada la orden OA-000001 para hoy.']);
+        $this->assertDatabaseCount('attention_orders', 1);
+        $this->assertDatabaseHas('attention_orders', ['patient_id' => $patient->id, 'attention_date' => '2026-12-01']);
+        $this->travel(2)->minutes();
+        $this->post(route('attention-orders.store'), array_replace($data, ['contractor' => 'mi   contrata', 'job_title' => 'OPERADOR DE MINA', 'work_area' => 'superficie']))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('attention_orders', ['patient_id' => $patient->id, 'attention_date' => '2026-12-02']);
+        $this->travel(1)->days();
+        $this->post(route('attention-orders.store'), array_replace($data, ['affiliation' => 'kolpa']))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $contractor = DB::table('contractors')->sole();
+        $position = DB::table('job_positions')->sole();
+        $area = DB::table('work_areas')->sole();
+        $this->assertDatabaseHas('attention_orders', ['patient_id' => $patient->id, 'affiliation' => 'contractor', 'contractor_id' => $contractor->id, 'job_position_id' => $position->id]);
+        $this->assertDatabaseHas('attention_orders', ['patient_id' => $patient->id, 'affiliation' => 'kolpa', 'contractor_id' => null]);
+        $this->assertDatabaseHas('attention_orders', ['patient_id' => $patient->id, 'work_area_id' => $area->id]);
+        $this->get($next)->assertOk()->assertSee('Mi Contrata')->assertSee('Operador de mina');
+        $this->get(route('patients.create'))->assertOk()->assertSee('Operador de mina')->assertSee('Superficie');
+        $this->get(route('attention-orders.index'))->assertOk()->assertSee('OA-000001');
+        $this->get(route('attention-orders.show', 1))->assertOk()->assertSee('CONTRATA · Mi Contrata')->assertSee('Superficie');
+
+        $viewer = User::factory()->create(['role_id' => Role::create([
+            'name' => 'Consulta de órdenes', 'permissions' => ['attention-orders.view'],
+        ])->id]);
+        $viewer->sites()->attach($site);
+        $this->actingAs($viewer)->get(route('attention-orders.index'))->assertOk()
+            ->assertDontSee(route('attention-orders.edit', 1));
+        $this->get(route('attention-orders.edit', 1))->assertForbidden();
+        $this->delete(route('attention-orders.destroy', 1))->assertForbidden();
+
+        $this->actingAs($admin)->get(route('attention-orders.edit', 1))->assertOk()
+            ->assertSee('Editar orden OA-000001')->assertSee('value="Superficie"', false);
+        $this->put(route('attention-orders.update', 1), ['site_id' => $site->id, 'affiliation' => 'kolpa', 'reason' => 'Motivo actualizado'])
+            ->assertRedirect(route('attention-orders.show', 1));
+        $this->assertDatabaseHas('attention_orders', ['id' => 1, 'patient_id' => $patient->id, 'reason' => 'Motivo actualizado']);
+        $this->delete(route('attention-orders.destroy', 1))->assertRedirect(route('attention-orders.index'));
+        $this->assertSoftDeleted('attention_orders', ['id' => 1, 'deleted_by' => $admin->id]);
+        $this->get(route('attention-orders.show', 1))->assertNotFound();
+        $this->travelTo(Carbon::parse('2026-12-01 23:59', 'America/Lima'));
+        $replacement = array_replace($data, ['affiliation' => 'kolpa']);
+        $this->post(route('attention-orders.store'), $replacement)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('attention_orders', ['patient_id' => $patient->id, 'active_attention_date' => '2026-12-01', 'deleted_at' => null]);
+        $this->post(route('attention-orders.store'), $replacement)->assertSessionHasErrors('patient_id');
+        $this->travelBack();
+    }
+}

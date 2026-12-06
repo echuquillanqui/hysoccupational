@@ -1,0 +1,420 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Site;
+use App\Support\WorkSite;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use App\Support\DateRange;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Throwable;
+
+class LogisticsController extends Controller
+{
+    public function index(Request $request)
+    {
+        $sites = $this->sites($request)->with('company')->orderBy('name')->get();
+        $site = $request->filled('site') ? $sites->firstWhere('id', $request->integer('site')) : $sites->first();
+        abort_if($request->filled('site') && !$site, 403);
+        $tab = $this->tab($request);
+        $newRequest = $tab === 'solicitudes' && $request->query('mode') === 'new';
+        if ($newRequest) {
+            abort_unless($request->user()->hasPermission('logistics.request'), 403);
+        }
+        $dates = DateRange::fromRequest($request);
+        $rows = collect();
+        $catalog = collect();
+        $alerts = 0;
+        $canValueStock = $tab === 'inventario' && $request->user()->hasPermission('logistics.valuation');
+        $inventoryValue = null;
+
+        if ($site) {
+            if (!$newRequest) {
+                $query = $tab === 'solicitudes' ? $this->requests($site) : $this->reportQuery($site, $tab, $canValueStock);
+                if ($canValueStock) {
+                    $inventoryValue = DB::table('medications')->where('site_id', $site->id)
+                        ->selectRaw('SUM(unit_cost * stock) AS total, COUNT(CASE WHEN unit_cost IS NULL AND stock > 0 THEN 1 END) AS unpriced')
+                        ->first();
+                }
+                $rows = $this->applyDates($query, $tab, $dates)->paginate(20)->withQueryString();
+            }
+            $alerts = DB::table('medications')->where('site_id', $site->id)->where('active', true)
+                ->whereColumn('stock', '<=', 'minimum_stock')->count();
+            if ($newRequest) {
+                $catalog = DB::table('medications')->where('site_id', $site->id)->where('active', true)
+                    ->orderBy('description')->get(['id', 'code', 'description', 'presentation', 'stock', 'minimum_stock']);
+            }
+        }
+
+        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue'));
+    }
+
+    public function saveMedication(Request $request, Site $site, ?int $medication = null)
+    {
+        $this->authorizeSite($request, $site);
+        $canValueStock = $request->user()->hasPermission('logistics.valuation');
+        abort_if(!$canValueStock && $request->has('unit_cost'), 403);
+        $rules = [
+            'description' => ['required', 'string', 'max:180'],
+            'presentation' => ['required', 'string', 'max:100'],
+            'minimum_stock' => ['required', 'integer', 'min:0', 'max:1000000000'],
+        ];
+        if ($canValueStock) {
+            $rules['unit_cost'] = ['sometimes', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'];
+        }
+        $data = $request->validateWithBag($medication ? 'medication'.$medication : 'medicationNew', $rules);
+        $data['updated_at'] = now();
+
+        if ($medication) {
+            DB::transaction(function () use ($site, $medication, $data) {
+                $query = $this->medication($site, $medication);
+                abort_unless($query->lockForUpdate()->first(['id']), 404);
+                $this->medication($site, $medication)->update($data);
+                if (isset($data['unit_cost'])) {
+                    DB::table('medication_movements')->where('medication_id', $medication)
+                        ->whereNotNull('prescription_id')->whereNull('delivery_unit_cost')
+                        ->update(['delivery_unit_cost' => $data['unit_cost']]);
+                }
+            }, 3);
+        } else {
+            DB::table('medications')->insert($data + [
+                'site_id' => $site->id,
+                'code' => 'MED-'.Str::ulid(),
+                'created_at' => now(),
+            ]);
+        }
+
+        return $this->redirectTo($site, 'inventario', $medication ? 'Medicamento actualizado.' : 'Medicamento registrado.');
+    }
+
+    public function status(Request $request, Site $site, int $medication)
+    {
+        $this->authorizeSite($request, $site);
+        $data = $request->validate(['active' => ['required', 'boolean']]);
+        $query = $this->medication($site, $medication);
+        abort_unless($query->exists(), 404);
+        $active = (bool) $data['active'];
+        $query->update(['active' => $active, 'updated_at' => now()]);
+
+        return $this->redirectTo($site, 'inventario', $active ? 'Medicamento activado.' : 'Medicamento desactivado.');
+    }
+
+    public function movement(Request $request, Site $site, int $medication)
+    {
+        $this->authorizeSite($request, $site);
+        $bag = 'movement'.$medication;
+        $data = $request->validateWithBag($bag, [
+            'type' => ['required', Rule::in(['entrada', 'salida'])],
+            'quantity' => ['required', 'integer', 'min:1', 'max:1000000000'],
+            'occurred_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.today('America/Lima')->toDateString()],
+            'reason' => ['required', 'string', 'max:250'],
+        ]);
+
+        $alert = DB::transaction(function () use ($request, $site, $medication, $data, $bag) {
+            $query = $this->medication($site, $medication);
+            $item = $query->lockForUpdate()->first();
+            abort_unless($item, 404);
+            $isEntry = $data['type'] === 'entrada';
+            $stock = $item->stock + ($isEntry ? $data['quantity'] : -$data['quantity']);
+            if (!$item->active || $stock < 0 || $stock > 1000000000) {
+                $message = !$item->active ? 'El medicamento está inactivo.'
+                    : ($stock < 0 ? 'La salida supera el stock disponible.' : 'La entrada supera el límite de inventario.');
+                throw ValidationException::withMessages(['quantity' => $message])->errorBag($bag);
+            }
+            $this->medication($site, $medication)->update(['stock' => $stock, 'updated_at' => now()]);
+            DB::table('medication_movements')->insert($data + [
+                'medication_id' => $medication,
+                'user_id' => $request->user()->id,
+                'stock_after' => $stock,
+                'created_at' => now(),
+            ]);
+
+            return $stock <= $item->minimum_stock;
+        }, 3);
+
+        return $this->redirectTo($site, 'inventario', 'Movimiento registrado.')
+            ->with('logistics_alert', $alert ? 'El medicamento quedó en stock mínimo o por debajo.' : null);
+    }
+
+    public function saveRequest(Request $request, Site $site)
+    {
+        $this->authorizeSite($request, $site);
+        $data = $request->validate([
+            'notes' => ['nullable', 'string', 'max:500'],
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.medication_id' => ['required', 'integer', 'distinct', Rule::exists('medications', 'id')->where('site_id', $site->id)->where('active', true)],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000000'],
+        ], [
+            'items.required' => 'Agrega al menos un medicamento a la solicitud.',
+            'items.*.medication_id.distinct' => 'Cada medicamento puede aparecer una sola vez.',
+            'items.*.medication_id.exists' => 'Selecciona medicamentos activos de esta sede.',
+        ]);
+
+        $id = DB::transaction(function () use ($request, $site, $data) {
+            $items = collect($data['items']);
+            $valid = DB::table('medications')->where('site_id', $site->id)->where('active', true)
+                ->whereIn('id', $items->pluck('medication_id'))->orderBy('id')->lockForUpdate()->get(['id']);
+            if ($valid->count() !== $items->count()) {
+                throw ValidationException::withMessages(['items' => 'Algunos medicamentos ya no están disponibles.']);
+            }
+            $id = DB::table('medication_requests')->insertGetId([
+                'site_id' => $site->id, 'user_id' => $request->user()->id,
+                'notes' => $data['notes'] ?? null, 'created_at' => now(),
+            ]);
+            DB::table('medication_request_items')->insert($items->map(fn ($item) => [
+                'medication_request_id' => $id,
+                'medication_id' => $item['medication_id'],
+                'quantity' => $item['quantity'],
+            ])->all());
+
+            return $id;
+        }, 3);
+
+        return $this->redirectTo($site, 'solicitudes', sprintf('Solicitud SOL-%06d registrada.', $id));
+    }
+
+    public function export(Request $request, Site $site, string $format)
+    {
+        $this->authorizeSite($request, $site);
+        $tab = $this->tab($request);
+        $includeCosts = $tab === 'inventario' && $request->user()->hasPermission('logistics.valuation');
+        $headers = match ($tab) {
+            'movimientos' => ['Fecha', 'Código', 'Medicamento', 'Tipo', 'Cantidad', 'Saldo', 'Motivo', 'Responsable'],
+            'solicitudes' => ['Solicitud', 'Fecha', 'Código', 'Medicamento', 'Cantidad', 'Responsable', 'Observaciones'],
+            default => ['Código', 'Descripción', 'Presentación', 'Stock mínimo', 'Stock actual', 'Estado'],
+        };
+        if ($includeCosts) {
+            $headers = [...$headers, 'Costo unitario (S/)', 'Valorización (S/)'];
+        }
+        $query = $this->applyDates($this->reportQuery($site, $tab, $includeCosts), $tab, DateRange::fromRequest($request));
+        $data = $query->cursor()->map(fn ($row) => match ($tab) {
+            'movimientos' => [$row->occurred_on, $row->code, $row->description, ucfirst($row->type), $row->quantity, $row->stock_after, $row->reason, $row->responsible],
+            'solicitudes' => [sprintf('SOL-%06d', $row->id), $row->created_at, $row->code, $row->description, $row->quantity, $row->responsible, $row->notes],
+            default => [$row->code, $row->description, $row->presentation, $row->minimum_stock, $row->stock, $row->active ? 'Activo' : 'Inactivo',
+                ...($includeCosts ? [
+                    $row->unit_cost === null ? null : (float) $row->unit_cost,
+                    $row->inventory_value === null ? null : (float) $row->inventory_value,
+                ] : [])],
+        });
+        if ($format === 'pdf') {
+            return Pdf::loadView('logistics.report', ['site' => $site->load('company'), 'tab' => $tab, 'headers' => $headers, 'data' => $data])
+                ->setPaper('a4', 'landscape')->download($tab.'.pdf');
+        }
+
+        return response()->streamDownload(function () use ($data, $headers) {
+            $book = new Spreadsheet;
+            try {
+                $sheet = $book->getActiveSheet();
+                $sheet->fromArray($headers);
+                $sheet->getStyle('A1:'.Coordinate::stringFromColumnIndex(count($headers)).'1')->getFont()->setBold(true);
+                $sheet->freezePane('A2');
+                foreach ($data as $index => $row) {
+                    foreach ($row as $column => $value) {
+                        $cell = Coordinate::stringFromColumnIndex($column + 1).($index + 2);
+                        $sheet->setCellValueExplicit($cell, $value ?? '', is_int($value) || is_float($value) ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING);
+                    }
+                }
+                foreach ($headers as $index => $header) {
+                    $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($index + 1))->setWidth(24);
+                }
+                (new Xlsx($book))->save('php://output');
+            } finally {
+                $book->disconnectWorksheets();
+            }
+        }, $tab.'.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    public function requestPdf(Request $request, Site $site, int $order)
+    {
+        $this->authorizeSite($request, $site);
+        $order = $this->requests($site)->where('r.id', $order)->first();
+        abort_unless($order, 404);
+
+        $items = DB::table('medication_request_items as d')
+            ->join('medications as i', 'i.id', '=', 'd.medication_id')
+            ->where('d.medication_request_id', $order->id)->orderBy('d.id')
+            ->get(['i.code', 'i.description', 'i.presentation', 'i.stock', 'i.minimum_stock', 'd.quantity']);
+        $number = sprintf('SOL-%06d', $order->id);
+
+        return Pdf::loadView('logistics.request-pdf', [
+            'site' => $site->load('company'),
+            'order' => $order,
+            'items' => $items,
+            'number' => $number,
+        ])->setPaper('a4')->download($number.'.pdf');
+    }
+
+    private function requests(Site $site)
+    {
+        $details = DB::table('medication_request_items as d')->whereColumn('d.medication_request_id', 'r.id');
+
+        return DB::table('medication_requests as r')
+            ->join('users as u', 'u.id', '=', 'r.user_id')
+            ->where('r.site_id', $site->id)
+            ->select('r.id', 'r.created_at', 'r.notes', 'u.name as responsible')
+            ->selectSub((clone $details)->selectRaw('count(*)'), 'item_count')
+            ->selectSub((clone $details)->selectRaw('coalesce(sum(d.quantity), 0)'), 'requested_units')
+            ->selectSub((clone $details)->selectRaw('coalesce(sum(d.received_quantity), 0)'), 'received_units')
+            ->orderByDesc('r.id');
+    }
+
+    public function receipt(Request $request, Site $site, int $order)
+    {
+        $this->authorizeSite($request, $site);
+        $header = $this->requests($site)->where('r.id', $order)->first();
+        abort_unless($header, 404);
+        $items = DB::table('medication_request_items as d')
+            ->join('medications as m', 'm.id', '=', 'd.medication_id')
+            ->where('d.medication_request_id', $order)->orderBy('d.id')
+            ->get(['d.id', 'd.quantity', 'd.received_quantity', 'm.description', 'm.presentation']);
+        $receipts = DB::table('medication_receipts as e')
+            ->join('users as u', 'u.id', '=', 'e.user_id')
+            ->where('e.medication_request_id', $order)->orderByDesc('e.id')
+            ->select('e.*', 'u.name as responsible')
+            ->selectSub(DB::table('medication_movements')->whereColumn('medication_receipt_id', 'e.id')->selectRaw('sum(quantity)'), 'units')
+            ->get();
+
+        return view('logistics.receipt', compact('site', 'header', 'items', 'receipts'));
+    }
+
+    public function saveReceipt(Request $request, Site $site, int $order)
+    {
+        $this->authorizeSite($request, $site);
+        $data = $request->validate([
+            'received_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.today('America/Lima')->toDateString()],
+            'quantities' => ['required', 'array', 'max:100'],
+            'quantities.*' => ['required', 'integer', 'min:0', 'max:1000000000'],
+            'evidence' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:8192', 'dimensions:max_width=8000,max_height=8000'],
+        ]);
+        $evidence = null;
+        if (isset($data['evidence'])) {
+            $evidence = $data['evidence']->store('logistics-receipts', 'local');
+            if (!$evidence) {
+                throw ValidationException::withMessages(['evidence' => 'No se pudo guardar la foto del cargo.']);
+            }
+        }
+
+        try {
+            DB::transaction(function () use ($request, $site, $order, $data, $evidence) {
+                $header = DB::table('medication_requests')->where('site_id', $site->id)->where('id', $order)->lockForUpdate()->first();
+                abort_unless($header, 404);
+                $items = DB::table('medication_request_items')->where('medication_request_id', $order)->get()->keyBy('id');
+                $quantities = array_filter($data['quantities'], fn ($quantity) => (int) $quantity > 0);
+                if (!$quantities || array_diff_key($data['quantities'], $items->all())) {
+                    throw ValidationException::withMessages(['quantities' => 'Indica al menos una cantidad recibida válida.']);
+                }
+                $medications = DB::table('medications')->where('site_id', $site->id)
+                    ->whereIn('id', $items->only(array_keys($quantities))->pluck('medication_id'))
+                    ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                $receipt = DB::table('medication_receipts')->insertGetId([
+                    'medication_request_id' => $order, 'user_id' => $request->user()->id,
+                    'received_on' => $data['received_on'], 'evidence_path' => $evidence, 'created_at' => now(),
+                ]);
+
+                foreach ($quantities as $id => $quantity) {
+                    $line = $items[$id];
+                    $medication = $medications->get($line->medication_id);
+                    abort_unless($medication, 404);
+                    $balance = $medication->stock + $quantity;
+                    if ($quantity > $line->quantity - $line->received_quantity || $balance > 1000000000) {
+                        throw ValidationException::withMessages(['quantities.'.$id => 'La cantidad supera lo pendiente o el límite de inventario.']);
+                    }
+                    DB::table('medication_request_items')->where('id', $id)->increment('received_quantity', $quantity);
+                    $this->medication($site, $medication->id)->update(['stock' => $balance, 'updated_at' => now()]);
+                    DB::table('medication_movements')->insert([
+                        'medication_id' => $medication->id, 'user_id' => $request->user()->id,
+                        'medication_receipt_id' => $receipt, 'type' => 'entrada', 'quantity' => $quantity,
+                        'stock_after' => $balance, 'occurred_on' => $data['received_on'],
+                        'reason' => sprintf('Recepción de solicitud SOL-%06d', $order), 'created_at' => now(),
+                    ]);
+                }
+            }, 3);
+        } catch (Throwable $exception) {
+            if ($evidence) {
+                Storage::disk('local')->delete($evidence);
+            }
+            throw $exception;
+        }
+
+        return redirect()->route('logistics.receipt', [$site, $order])->with('status', 'Recepción registrada y stock actualizado.');
+    }
+
+    public function receiptEvidence(Request $request, Site $site, int $order, int $receipt)
+    {
+        $this->authorizeSite($request, $site);
+        $path = DB::table('medication_receipts as e')->join('medication_requests as r', 'r.id', '=', 'e.medication_request_id')
+            ->where('r.site_id', $site->id)->where('r.id', $order)->where('e.id', $receipt)->value('e.evidence_path');
+        $disk = Storage::disk('local');
+        abort_unless($path && $disk->exists($path), 404);
+
+        return $disk->response($path, null, ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store']);
+    }
+
+    private function applyDates($query, string $tab, DateRange $dates)
+    {
+        return match ($tab) {
+            'movimientos' => $dates->apply($query, 'm.occurred_on', dateOnly: true),
+            'solicitudes' => $dates->apply($query, 'r.created_at'),
+            default => $dates->apply($query, 'created_at'),
+        };
+    }
+
+    private function sites(Request $request)
+    {
+        $site = WorkSite::current($request);
+
+        return $site ? Site::query()->whereKey($site->id) : Site::query()->whereRaw('1 = 0');
+    }
+
+    private function authorizeSite(Request $request, Site $site): void
+    {
+        abort_unless($this->sites($request)->whereKey($site->id)->exists(), 403);
+    }
+
+    private function medication(Site $site, int $id)
+    {
+        return DB::table('medications')->where('site_id', $site->id)->where('id', $id);
+    }
+
+    private function tab(Request $request): string
+    {
+        $tab = $request->query('tab', 'inventario');
+
+        return in_array($tab, ['inventario', 'movimientos', 'solicitudes'], true) ? $tab : 'inventario';
+    }
+
+    private function reportQuery(Site $site, string $tab, bool $includeCosts = false)
+    {
+        return match ($tab) {
+            'movimientos' => DB::table('medication_movements as m')
+                ->join('medications as i', 'i.id', '=', 'm.medication_id')
+                ->join('users as u', 'u.id', '=', 'm.user_id')->where('i.site_id', $site->id)
+                ->select('m.*', 'i.code', 'i.description', 'u.name as responsible')
+                ->orderByDesc('m.occurred_on')->orderByDesc('m.id'),
+            'solicitudes' => DB::table('medication_requests as r')
+                ->join('medication_request_items as d', 'd.medication_request_id', '=', 'r.id')
+                ->join('medications as i', 'i.id', '=', 'd.medication_id')
+                ->join('users as u', 'u.id', '=', 'r.user_id')->where('r.site_id', $site->id)
+                ->select('r.id', 'r.created_at', 'r.notes', 'i.code', 'i.description', 'd.quantity', 'u.name as responsible')
+                ->orderByDesc('r.id')->orderBy('d.id'),
+            default => DB::table('medications')->where('site_id', $site->id)
+                ->select('id', 'code', 'description', 'presentation', 'minimum_stock', 'stock', 'active', 'created_at', 'updated_at')
+                ->when($includeCosts, fn ($query) => $query->addSelect('unit_cost')->selectRaw('unit_cost * stock AS inventory_value'))
+                ->orderBy('description')->orderBy('id'),
+        };
+    }
+
+    private function redirectTo(Site $site, string $tab, string $message)
+    {
+        return redirect()->route('logistics.index', ['site' => $site->id, 'tab' => $tab])->with('status', $message);
+    }
+}

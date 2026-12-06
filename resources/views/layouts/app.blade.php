@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Topico2026 | Clínicas H&amp;S</title>
+    @vite(['resources/sass/app.scss', 'resources/js/app.js'])
+</head>
+<body>
+    @if (session('status'))
+        <span hidden data-toast-success>{{ session('status') }}</span>
+        @auth
+            <noscript><p class="alert alert-success mb-0" role="status">{{ session('status') }}</p></noscript>
+        @endauth
+    @endif
+    @if ($errors->getBags() && collect($errors->getBags())->contains(fn ($bag) => $bag->any()))
+        <span hidden data-toast-warning>Revisa los datos indicados en el formulario.</span>
+    @endif
+@auth
+    <div class="crm-shell d-flex" x-data="{ expanded: false }">
+        <aside class="crm-sidebar text-white bg-primary p-2" :class="{ 'is-expanded': expanded }">
+            <button type="button" class="btn btn-outline-light crm-nav-item mb-3" @click="expanded = !expanded"
+                :aria-expanded="expanded.toString()" aria-controls="crm-nav" aria-label="Expandir o contraer menú" title="Menú">
+                <i class="fa-solid fa-bars" aria-hidden="true"></i>
+                <span x-show="expanded" x-cloak>Topico2026</span>
+            </button>
+            <nav id="crm-nav" class="d-grid gap-2 mb-3" aria-label="Navegación principal">
+                @foreach (config('crm_modules') as $key => $module)
+                    @php
+                        $links = array_values(array_filter($module['links'] ?? [], fn ($link) => auth()->user()->hasAnyPermission(...(array) $link[1])));
+                        $admin = auth()->user()->is_system_admin;
+                        $active = collect($links)->contains(fn ($link) => request()->routeIs($link[0])
+                            || ($link[0] === 'access.users' && request()->routeIs('access.assignment'))
+                            || ($link[0] === 'clinical-history.queue' && request()->routeIs('clinical-history.*')))
+                            || (request()->routeIs('modules.overview') && request()->route('module') === $key);
+                    @endphp
+                    @if ($links)
+                        <div x-data="{ open: @js($active) }">
+                            <button type="button" class="crm-nav-item btn {{ $active ? 'btn-light' : 'btn-outline-light' }}"
+                                @click="if (!expanded) { expanded = true; open = true } else { open = !open }"
+                                :aria-expanded="(expanded && open).toString()" aria-controls="module-{{ $key }}"
+                                aria-label="{{ $module['label'] }}" title="{{ $module['label'] }}">
+                                <i class="fa-solid {{ $module['icon'] }}" aria-hidden="true"></i>
+                                <span x-show="expanded" x-cloak class="text-wrap">{{ $module['label'] }}</span>
+                            </button>
+                            <ul id="module-{{ $key }}" class="list-unstyled ps-2 mt-1 mb-0" x-show="expanded && open" x-cloak>
+                                @foreach ($links as [$routeName, $permission, $label])
+                                    <li><a class="d-block py-1 px-2 rounded text-white {{ request()->routeIs($routeName) ? 'fw-bold' : 'text-decoration-none' }}"
+                                        href="{{ route($routeName) }}" @if(request()->routeIs($routeName)) aria-current="page" @endif>{{ $label }}</a></li>
+                                @endforeach
+                                @if ($admin)
+                                    <li><a class="d-block py-1 px-2 text-white" href="{{ route('modules.overview', $key) }}">Funciones previstas</a></li>
+                                @endif
+                            </ul>
+                        </div>
+                    @elseif ($admin)
+                        <a class="crm-nav-item btn {{ $active ? 'btn-light' : 'btn-outline-light' }}"
+                            href="{{ route('modules.overview', $key) }}" title="{{ $module['label'] }} · Planeado" aria-label="{{ $module['label'] }} · Planeado"
+                            @if($active) aria-current="page" @endif>
+                            <i class="fa-solid {{ $module['icon'] }}" aria-hidden="true"></i>
+                            <span x-show="expanded" x-cloak class="text-wrap">{{ $module['label'] }}</span>
+                        </a>
+                    @endif
+                @endforeach
+            </nav>
+            <form action="{{ route('logout') }}" method="POST" data-confirm-logout class="mt-auto">
+                @csrf
+                <button type="submit" class="btn btn-outline-light crm-nav-item" title="Cerrar sesión" aria-label="Cerrar sesión">
+                    <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+                    <span x-show="expanded" x-cloak>Cerrar sesión</span>
+                </button>
+            </form>
+        </aside>
+        <div class="crm-main flex-grow-1">
+            <header class="bg-white border-bottom px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    @if ($workSiteHeader = \App\Support\WorkSite::current(request()))
+                        <span class="badge text-bg-primary text-wrap"><i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i>{{ $workSiteHeader->company->legal_name }} · {{ $workSiteHeader->name }}</span>
+                    @endif
+                    @if (request()->attributes->get('can_change_work_site') && !request()->routeIs('work-site.*'))
+                        <a class="small fw-semibold" href="{{ route('work-site.show') }}">{{ $workSiteHeader ? 'Cambiar sede' : 'Seleccionar sede' }}</a>
+                    @endif
+                </div>
+                <span class="fw-semibold ms-auto">{{ auth()->user()->name }}</span>
+            </header>
+            <main class="crm-content">@yield('content')</main>
+        </div>
+    </div>
+@else
+    <header class="bg-white border-bottom py-2">
+        <nav class="container d-flex justify-content-between">
+            <a href="{{ route('login') }}">Clínicas H&amp;S</a>
+            <a href="{{ route('login') }}">Iniciar sesión</a>
+        </nav>
+    </header>
+    <main class="py-4">@yield('content')</main>
+@endauth
+</body>
+</html>

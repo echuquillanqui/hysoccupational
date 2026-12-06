@@ -1,0 +1,67 @@
+@extends('layouts.app')
+
+@section('content')
+<div class="container">
+    <header class="configuration-header mb-3">
+        <div class="configuration-heading">
+            <h1 class="mb-1">Valorización</h1>
+            <p class="mb-0">{{ $site?->name ?? 'Valorización por sede' }}</p>
+        </div>
+    </header>
+    @include('access.feedback')
+
+    @if (!$site)
+        <p class="alert alert-info">Selecciona una sede para consultar su valorización.</p>
+    @else
+        <nav class="nav nav-pills gap-2 mb-3" aria-label="Tipos de valorización">
+            @foreach (['medicamentos' => $canValueStock, 'atenciones' => $canViewAttentions] as $key => $allowed)
+                @if ($allowed)
+                    <a class="nav-link {{ $tab === $key ? 'active' : '' }}" href="{{ route('valuation.index', ['tab' => $key]) }}"
+                        @if ($tab === $key) aria-current="page" @endif>{{ ucfirst($key) }}</a>
+                @endif
+            @endforeach
+        </nav>
+        @include('shared.date-filter', [
+            'url' => route('valuation.index'), 'preserve' => ['tab' => $tab],
+            'label' => $tab === 'medicamentos' ? 'Fecha del movimiento' : 'Fecha de atención',
+            'searchField' => $tab === 'medicamentos'
+                ? ['label' => 'Buscar medicamento', 'value' => $search, 'placeholder' => 'Nombre o código']
+                : ['label' => 'Buscar paciente', 'value' => $search, 'placeholder' => 'Nombre o documento'],
+            'statusField' => $tab === 'atenciones' ? [
+                'value' => $status, 'options' => ['finalizadas' => 'Finalizadas', 'pendientes' => 'Pendientes', 'todas' => 'Todas'],
+            ] : null,
+        ])
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body py-3 d-flex flex-wrap align-items-center gap-3">
+                <div>
+                    <div class="small text-body-secondary">Valor neto de medicamentos entregados</div>
+                    <strong class="fs-5">S/ {{ number_format($summary->total ?? 0, 2) }}</strong>
+                </div>
+                <span class="badge text-bg-light">{{ $rows->total() }} registros</span>
+                @if ($summary->missing)
+                    <span class="badge text-bg-warning">
+                        {{ $summary->missing }} movimientos sin costo
+                    </span>
+                @endif
+                <div class="d-flex flex-wrap gap-2 ms-md-auto">
+                    @foreach (['xlsx' => 'Excel', 'pdf' => 'PDF'] as $format => $label)
+                        <a class="btn btn-sm btn-outline-primary"
+                            href="{{ route('valuation.index', ['tab' => $tab, 'status' => $status, 'q' => $search, 'format' => $format] + $dates->parameters()) }}">
+                            Exportar {{ $label }}
+                        </a>
+                    @endforeach
+                </div>
+                @if ($tab === 'medicamentos' && auth()->user()->hasPermission('logistics.view'))
+                    <a class="btn btn-sm btn-outline-primary" href="{{ route('logistics.index', ['site' => $site->id]) }}">Abrir inventario</a>
+                @endif
+            </div>
+        </div>
+        @if ($tab === 'medicamentos')
+            @include('valuation.medications')
+        @else
+            @include('valuation.attentions')
+        @endif
+        {{ $rows->links('pagination::bootstrap-5') }}
+    @endif
+</div>
+@endsection
