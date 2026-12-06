@@ -16,7 +16,8 @@ class ActionAuthorizationController extends Controller
         $site = WorkSite::current($request);
         abort_unless($site, 403);
         $user = $request->user();
-        $query = ActionAuthorization::with('requester:id,name')->where('site_id', $site->id)->latest('id');
+        $query = ActionAuthorization::with('requester:id,name')->where('site_id', $site->id)
+            ->whereIn('status', ['pending', 'approved'])->latest('id');
         if (!$user->hasAnyPermission('authorizations.view', 'authorizations.approve')) {
             $query->where('requested_by', $user->id);
         }
@@ -34,6 +35,7 @@ class ActionAuthorizationController extends Controller
             'action' => $authorization->type === ActionAuthorization::ORDER_CANCEL ? 'Anulación de orden' : 'Reversión de entrega',
             'requester' => $authorization->requester->name,
             'status' => $authorization->status,
+            'status_label' => $authorization->status === 'approved' ? 'Código emitido' : 'Pendiente de aprobación',
             'unread' => (int) ($unread[$authorization->id] ?? 0),
             'messages_url' => route('authorizations.messages.index', $authorization, false),
         ])])->header('Cache-Control', 'private, no-store');

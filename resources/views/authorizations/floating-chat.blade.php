@@ -63,7 +63,11 @@
                     <template x-for="item in conversations" :key="item.id">
                         <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2 py-3" @click="openConversation(item)">
                             <span class="authorization-chat-reference"><i class="fa-solid" :class="item.reference.startsWith('OA') ? 'fa-file-medical' : 'fa-capsules'"></i></span>
-                            <span class="min-w-0 text-start flex-grow-1"><strong class="d-block" x-text="item.reference + ' · ' + item.action"></strong><small class="text-body-secondary d-block text-truncate" x-text="item.requester"></small></span>
+                            <span class="min-w-0 text-start flex-grow-1">
+                                <strong class="d-block" x-text="item.reference + ' · ' + item.action"></strong>
+                                <small class="text-body-secondary d-block text-truncate" x-text="item.requester"></small>
+                                <span class="badge mt-1" :class="item.status === 'approved' ? 'text-bg-info' : 'text-bg-warning'" x-text="item.status_label"></span>
+                            </span>
                             <span class="badge rounded-pill text-bg-danger" x-show="item.unread" x-text="item.unread"></span>
                         </button>
                     </template>

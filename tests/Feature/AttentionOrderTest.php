@@ -125,6 +125,7 @@ class AttentionOrderTest extends TestCase
         $this->actingAs($admin)->get(route('attention-orders.index'))->assertOk()->assertSee('Código de anulación');
         $this->actingAs($admin)->post(route('authorizations.execute', $authorization), ['code' => $code])
             ->assertRedirect(route('attention-orders.index'));
+        $this->getJson(route('authorizations.conversations'))->assertOk()->assertJsonCount(0, 'conversations');
         $this->assertSoftDeleted('attention_orders', ['id' => 1, 'deleted_by' => $admin->id]);
         $this->get(route('attention-orders.show', 1))->assertNotFound();
         $this->travelTo(Carbon::parse('2026-12-01 23:59', 'America/Lima'));
