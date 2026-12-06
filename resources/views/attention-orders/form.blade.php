@@ -8,6 +8,7 @@
         $affiliation = old('affiliation', $record?->affiliation ?? match ($patient?->patient_type) {
             'employee' => 'kolpa', 'contractor' => 'contractor', default => '',
         });
+        $attentionDate = old('attention_date', $record?->attention_date ?? now('America/Lima')->toDateString());
     @endphp
     <header class="configuration-header mb-4">
         <div class="configuration-heading">
@@ -135,6 +136,19 @@
                 <div class="attention-order-patient d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div><h2 class="h5 mb-1">{{ $patient->first_names }} {{ $patient->last_names }}</h2><div class="text-body-secondary">{{ \App\Models\Patient::DOCUMENT_TYPES[$patient->document_type] }} {{ $patient->document_number }}</div></div>
                     @if (!$record)<a class="btn btn-sm btn-outline-primary" href="{{ route('attention-orders.create') }}">Cambiar paciente</a>@endif
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6 col-lg-4 col-xl-3">
+                        <label class="form-label" for="order-attention-date">Fecha de atención *</label>
+                        @if ($record)
+                            <input class="form-control" id="order-attention-date" type="date" value="{{ $attentionDate }}" disabled>
+                        @else
+                            <input class="form-control @error('attention_date') is-invalid @enderror" id="order-attention-date"
+                                type="date" name="attention_date" value="{{ $attentionDate }}" max="{{ now('America/Lima')->toDateString() }}" required>
+                            @error('attention_date')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        @endif
+                        <div class="form-text">La fecha y hora real de registro se conservan para auditoría.</div>
+                    </div>
                 </div>
                 <div class="row g-3">
                     <div class="col-md-6 col-xl">

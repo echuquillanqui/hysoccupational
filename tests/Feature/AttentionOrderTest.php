@@ -65,7 +65,7 @@ class AttentionOrderTest extends TestCase
         $this->post(route('attention-orders.store'), $data)->assertSessionHasErrors('contractor');
         $this->post(route('attention-orders.store'), $data + ['contractor' => 'Mi Contrata'])->assertRedirect()->assertSessionHasNoErrors();
         $this->post(route('attention-orders.store'), array_replace($data, ['affiliation' => 'kolpa']))
-            ->assertSessionHasErrors(['patient_id' => 'Este paciente ya tiene registrada la orden OA-000001 para hoy.']);
+            ->assertSessionHasErrors(['patient_id' => 'Este paciente ya tiene registrada la orden OA-000001 para el 01/12/2026.']);
         $this->assertDatabaseCount('attention_orders', 1);
         $this->assertDatabaseHas('attention_orders', ['patient_id' => $patient->id, 'attention_date' => '2026-12-01']);
         $this->travel(2)->minutes();
