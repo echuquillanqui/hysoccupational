@@ -4,6 +4,17 @@
 // Bootstrap
 @import 'bootstrap/scss/bootstrap';
 
+.attention-patient-result {
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.attention-patient-result:hover,
+.attention-patient-result:focus-within {
+    background-color: var(--bs-primary-bg-subtle);
+    border-color: var(--bs-primary-border-subtle);
+}
+
 @import 'login';
 @import 'configuration';
 

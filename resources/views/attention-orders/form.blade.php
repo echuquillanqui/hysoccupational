@@ -93,9 +93,9 @@
                     <p class="small text-body-secondary mb-2" x-show="searched && !results.length">No se encontraron pacientes activos.</p>
                     <ul class="list-group" x-show="results.length">
                         <template x-for="result in results" :key="result.id">
-                            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <li class="list-group-item attention-patient-result position-relative d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <span><strong x-text="result.name"></strong><small class="d-block text-body-secondary" x-text="result.document"></small></span>
-                                <a class="btn btn-sm btn-outline-primary" :href="result.url">Seleccionar</a>
+                                <a class="btn btn-sm btn-outline-primary stretched-link" :href="result.url" :aria-label="'Seleccionar a ' + result.name">Seleccionar</a>
                             </li>
                         </template>
                     </ul>
@@ -103,9 +103,10 @@
                 @if ($search !== '')
                     <ul class="list-group" x-show="query === @js($search) && !searched && !loading && !failed">
                         @forelse ($matches as $match)
-                            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <li class="list-group-item attention-patient-result position-relative d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <span><strong>{{ $match->last_names }}, {{ $match->first_names }}</strong><small class="d-block text-body-secondary">{{ $match->document_number }}</small></span>
-                                <a class="btn btn-sm btn-outline-primary" href="{{ route('attention-orders.create', ['patient' => $match->id]) }}">Seleccionar</a>
+                                <a class="btn btn-sm btn-outline-primary stretched-link" href="{{ route('attention-orders.create', ['patient' => $match->id]) }}"
+                                    aria-label="Seleccionar a {{ $match->last_names }}, {{ $match->first_names }}">Seleccionar</a>
                             </li>
                         @empty
                             <li class="list-group-item text-body-secondary">No se encontraron pacientes activos con esa búsqueda.</li>
