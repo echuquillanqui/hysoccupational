@@ -15,6 +15,29 @@
             <h1 class="mb-1">{{ $record ? 'Editar orden '.sprintf('OA-%06d', $record->id) : 'Nueva orden de atención' }}</h1>
             <p class="mb-0">{{ $site->company->legal_name }} · {{ $site->name }}</p>
         </div>
+        @if ($record)
+            <div class="text-md-end">
+                <small class="d-block text-white-50">Fecha y hora de registro</small>
+                <strong><i class="fa-regular fa-calendar me-1" aria-hidden="true"></i>{{ \Illuminate\Support\Carbon::parse($record->created_at)->setTimezone('America/Lima')->format('d/m/Y') }}</strong>
+                <span class="ms-2"><i class="fa-regular fa-clock me-1" aria-hidden="true"></i>{{ \Illuminate\Support\Carbon::parse($record->created_at)->setTimezone('America/Lima')->format('H:i:s') }}</span>
+            </div>
+        @else
+            <div class="text-md-end" x-data="{
+                date: @js(now('America/Lima')->format('d/m/Y')),
+                time: @js(now('America/Lima')->format('H:i:s')),
+                timer: null,
+                refresh() {
+                    const current = new Date();
+                    this.date = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric' }).format(current);
+                    this.time = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(current);
+                },
+                destroy() { clearInterval(this.timer) }
+            }" x-init="refresh(); timer = setInterval(() => refresh(), 1000)">
+                <small class="d-block text-white-50">Fecha y hora actual · Lima</small>
+                <strong><i class="fa-regular fa-calendar me-1" aria-hidden="true"></i><span x-text="date">{{ now('America/Lima')->format('d/m/Y') }}</span></strong>
+                <span class="ms-2"><i class="fa-regular fa-clock me-1" aria-hidden="true"></i><span x-text="time">{{ now('America/Lima')->format('H:i:s') }}</span></span>
+            </div>
+        @endif
     </header>
     @include('access.feedback')
     @if (!$patient)
