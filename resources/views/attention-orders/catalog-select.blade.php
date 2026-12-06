@@ -33,7 +33,7 @@
             Array.from(select.options).forEach(option => {
                 option.selected = option.value === item.name;
             });
-            select.querySelector('option[value=""]')?.remove();
+            Array.from(select.options).find(option => option.value === '')?.remove();
             select.dispatchEvent(new Event('change', { bubbles: true }));
             select.dispatchEvent(new CustomEvent('catalog:updated', { bubbles: true }));
             this.open = false;
