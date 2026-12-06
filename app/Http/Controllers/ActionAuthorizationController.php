@@ -11,6 +11,34 @@ use Illuminate\Support\Facades\Hash;
 
 class ActionAuthorizationController extends Controller
 {
+    public function conversations(Request $request)
+    {
+        $site = WorkSite::current($request);
+        abort_unless($site, 403);
+        $user = $request->user();
+        $query = ActionAuthorization::with('requester:id,name')->where('site_id', $site->id)->latest('id');
+        if (!$user->hasAnyPermission('authorizations.view', 'authorizations.approve')) {
+            $query->where('requested_by', $user->id);
+        }
+        $requests = $query->limit(30)->get();
+        $unread = ActionAuthorizationMessage::whereIn('action_authorization_id', $requests->pluck('id'))
+            ->where('user_id', '<>', $user->id)->whereNull('read_at')
+            ->selectRaw('action_authorization_id, count(*) total')->groupBy('action_authorization_id')
+            ->pluck('total', 'action_authorization_id');
+
+        return response()->json(['conversations' => $requests->map(fn (ActionAuthorization $authorization) => [
+            'id' => $authorization->id,
+            'reference' => $authorization->type === ActionAuthorization::ORDER_CANCEL
+                ? sprintf('OA-%06d', $authorization->attention_order_id)
+                : sprintf('RM-%06d', $authorization->prescription_id),
+            'action' => $authorization->type === ActionAuthorization::ORDER_CANCEL ? 'Anulación de orden' : 'Reversión de entrega',
+            'requester' => $authorization->requester->name,
+            'status' => $authorization->status,
+            'unread' => (int) ($unread[$authorization->id] ?? 0),
+            'messages_url' => route('authorizations.messages.index', $authorization, false),
+        ])])->header('Cache-Control', 'private, no-store');
+    }
+
     public function messages(Request $request, ActionAuthorization $authorization)
     {
         $this->authorizeChat($request, $authorization);

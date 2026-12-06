@@ -28,9 +28,6 @@
             <small class="text-body-secondary">{{ 3 - $authorization->failed_attempts }} intentos · El código vence en 5 minutos.</small>
         </form>
     @endif
-    @if ($authorization ?? null)
-        @include('authorizations.chat', ['authorization' => $authorization])
-    @endif
     @if (!($authorization ?? null))
     <div class="modal fade" id="cancel-order-{{ $order->id }}" tabindex="-1" aria-labelledby="cancel-order-title-{{ $order->id }}">
         <div class="modal-dialog modal-dialog-centered">

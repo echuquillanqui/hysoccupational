@@ -111,6 +111,9 @@ class AttentionOrderTest extends TestCase
             'name' => 'Supervisor', 'permissions' => ['authorizations.view', 'authorizations.approve'],
         ])->id]);
         $supervisor->sites()->attach($site);
+        $this->actingAs($supervisor)->getJson(route('authorizations.conversations'))
+            ->assertOk()->assertJsonPath('conversations.0.id', $authorization->id)
+            ->assertJsonPath('conversations.0.unread', 1);
         $this->actingAs($supervisor)->getJson(route('authorizations.messages.index', [$authorization, 'read' => 1]))
             ->assertOk()->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.read', true);
         $this->postJson(route('authorizations.messages.store', $authorization), [

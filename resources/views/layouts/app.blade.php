@@ -120,6 +120,9 @@
         <button class="crm-mobile-backdrop" type="button" x-show="expanded && window.innerWidth < 576" x-cloak
             @click="expanded = false" aria-label="Cerrar menú"></button>
     </div>
+    @if ($workSiteHeader && auth()->user()->hasAnyPermission('authorizations.view', 'authorizations.approve', 'attention-orders.cancel', 'pharmacy.reverse'))
+        @include('authorizations.floating-chat')
+    @endif
 @else
     <header class="bg-white border-bottom py-2">
         <nav class="container d-flex justify-content-between">

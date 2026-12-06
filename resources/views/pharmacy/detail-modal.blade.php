@@ -139,9 +139,6 @@
                     <button class="btn btn-outline-danger btn-sm" type="submit"><i class="fa-solid fa-rotate-left me-1"></i>Solicitar reversión</button>
                 </form>
                 @endif
-                @if ($authorization ?? null)
-                    @include('authorizations.chat', ['authorization' => $authorization])
-                @endif
             @elseif ($recipe->reversed_at)
                 <p class="alert alert-warning mb-0">Esta entrega fue revertida el {{ \Illuminate\Support\Carbon::parse($recipe->reversed_at)->format('d/m/Y H:i') }}.</p>
             @endif
