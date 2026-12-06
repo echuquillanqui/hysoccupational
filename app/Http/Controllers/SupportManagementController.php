@@ -136,15 +136,16 @@ class SupportManagementController extends Controller
             $company->setAttribute('active_support_tickets_count', (int) ($activeByCompany[$company->id] ?? 0));
             $company->setAttribute('history_support_tickets_count', (int) ($historyByCompany[$company->id] ?? 0));
         });
+        $ticketsQuery = SupportTicket::with(['company', 'subscription.plan', 'creator'])->withCount('messages')
+            ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
+            ->when($tab === 'history', fn ($query) => $query->with('messages.author')->whereIn('status', $finalStatuses), fn ($query) => $query->whereIn('status', $activeStatuses))
+            ->latest('id');
 
         return view('support.index', [
             'tab' => $tab, 'month' => $month, 'companyId' => $companyId, 'ticketStats' => $ticketStats, 'summary' => $summary, 'invoices' => $invoices,
             'plans' => SupportPlan::orderBy('name')->get(), 'companies' => $companies,
             'subscriptions' => SupportSubscription::with(['company', 'plan'])->latest('id')->get(),
-            'tickets' => SupportTicket::with(['company', 'subscription.plan', 'creator', 'messages.author'])
-                ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
-                ->when($tab === 'history', fn ($query) => $query->whereIn('status', $finalStatuses), fn ($query) => $query->whereIn('status', $activeStatuses))
-                ->latest('id')->limit(100)->get(),
+            'tickets' => $ticketsQuery->paginate(15)->withQueryString(),
         ]);
     }
 

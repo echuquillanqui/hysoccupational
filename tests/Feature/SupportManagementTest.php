@@ -55,7 +55,8 @@ class SupportManagementTest extends TestCase
         $this->patch(route('support.tickets.update', $ticket), ['status' => 'resolved'])->assertRedirect();
         $this->patch(route('support.tickets.update', $ticket), ['status' => 'open'])->assertSessionHasErrors('status');
         $this->assertDatabaseHas('support_tickets', ['id' => $ticket->id, 'status' => 'resolved']);
-        $this->get(route('support.index', ['tab' => 'history', 'company_id' => $company->id]))->assertOk()->assertSee('Ver historial');
+        $this->get(route('support.index', ['tab' => 'history', 'company_id' => $company->id]))
+            ->assertOk()->assertSee('Ver historial')->assertSee('Ocultar historial');
     }
 
     public function test_user_requests_support_for_the_active_company_and_follows_the_conversation(): void
