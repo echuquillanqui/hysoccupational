@@ -93,5 +93,27 @@ if (accountChart) {
     }));
 }
 
+const sigCharts = document.querySelectorAll('[data-sig-trend], [data-sig-doughnut], [data-sig-bars]');
+if (sigCharts.length) {
+    import('chart.js/auto').then(({ default: Chart }) => {
+        sigCharts.forEach((canvas) => {
+            const common = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } };
+            if (canvas.dataset.sigTrend) {
+                const rows = JSON.parse(canvas.dataset.sigTrend);
+                new Chart(canvas, { type: 'line', data: { labels: rows.map((row) => row.label), datasets: [
+                    { label: 'Órdenes', data: rows.map((row) => row.orders), borderColor: '#4f63f6', backgroundColor: 'rgba(79,99,246,.16)', fill: true, tension: .3 },
+                    { label: 'Finalizadas', data: rows.map((row) => row.completed), borderColor: '#16a36a', backgroundColor: 'rgba(22,163,106,.12)', fill: true, tension: .3 },
+                ] }, options: { ...common, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
+            } else if (canvas.dataset.sigDoughnut) {
+                const rows = JSON.parse(canvas.dataset.sigDoughnut);
+                new Chart(canvas, { type: 'doughnut', data: { labels: rows.map((row) => row.label), datasets: [{ data: rows.map((row) => row.value), backgroundColor: ['#4f63f6', '#16a36a', '#f0a020', '#e45454', '#27b2dc'] }] }, options: common });
+            } else {
+                const rows = JSON.parse(canvas.dataset.sigBars);
+                new Chart(canvas, { type: 'bar', data: { labels: rows.map((row) => row.label), datasets: [{ label: canvas.dataset.chartLabel, data: rows.map((row) => row.value), backgroundColor: '#4f63f6', borderRadius: 5 }] }, options: { ...common, indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } } });
+            }
+        });
+    });
+}
+
 window.Alpine = Alpine;
 Alpine.start();

@@ -22,14 +22,15 @@ class ManagementDashboardTest extends TestCase
         User::factory()->create(['created_at' => now()->subMonths(4)]);
 
         $this->actingAs($user)->get(route('home', ['months' => 3]))
-            ->assertOk()->assertViewHas('periodTotal', 1)->assertViewHas('totalAccounts', 2);
+            ->assertOk()->assertViewHas('periodTotal', 1)->assertViewHas('totalAccounts', 1)
+            ->assertViewHas('kpis')->assertSee('SIG · Panel gerencial');
 
         $pdf = $this->get(route('home.export', ['format' => 'pdf', 'months' => 3]))
-            ->assertOk()->assertDownload('cuentas-registradas.pdf');
+            ->assertOk()->assertDownload('sig-gerencial.pdf');
         $this->assertStringStartsWith('%PDF-', $pdf->getContent());
 
         $xlsx = $this->get(route('home.export', ['format' => 'xlsx', 'months' => 3]))
-            ->assertOk()->assertDownload('cuentas-registradas.xlsx');
+            ->assertOk()->assertDownload('sig-gerencial.xlsx');
         $file = tmpfile();
         $this->assertIsResource($file);
 
@@ -37,7 +38,7 @@ class ManagementDashboardTest extends TestCase
             fwrite($file, $xlsx->streamedContent());
             fflush($file);
             $spreadsheet = (new Xlsx)->load(stream_get_meta_data($file)['uri']);
-            $this->assertEquals(1, $spreadsheet->getActiveSheet()->getCell('B5')->getValue());
+            $this->assertSame('Órdenes registradas', $spreadsheet->getActiveSheet()->getCell('A2')->getValue());
             $spreadsheet->disconnectWorksheets();
         } finally {
             fclose($file);

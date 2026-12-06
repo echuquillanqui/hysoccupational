@@ -2,12 +2,12 @@
 
 return [
     'gerencia' => [
-        'label' => 'Gerencia y reportes',
+        'label' => 'SIG gerencial',
         'icon' => 'fa-chart-column',
         'links' => [
-            ['home', 'dashboard.view', 'Panel gerencial'],
+            ['home', 'dashboard.view', 'Indicadores y decisiones'],
         ],
-        'planned' => ['Indicadores por empresa y sede', 'Reportes clínicos y operativos'],
+        'planned' => [],
     ],
     'administracion' => [
         'label' => 'Administración',

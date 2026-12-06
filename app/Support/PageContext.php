@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 class PageContext
 {
     private const AREAS = [
-        'home*' => 'Panel gerencial',
+        'home*' => 'SIG gerencial',
         'roles.*' => 'Roles y permisos',
         'access.*' => 'Usuarios',
         'authorizations.*' => 'Autorizaciones',
