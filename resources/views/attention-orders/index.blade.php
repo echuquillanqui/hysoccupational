@@ -12,21 +12,22 @@
     @if (!$site)
         <p class="alert alert-info">Necesitas una sede de trabajo para registrar órdenes de atención.</p>
     @else
-        @include('shared.date-filter', ['url' => route('attention-orders.index'), 'label' => 'Fecha de registro'])
+        @include('shared.date-filter', ['url' => route('attention-orders.index'), 'label' => 'Fecha de atención'])
         <section class="configuration-directory mb-3">
             <table class="table configuration-table align-middle mb-0" role="table" aria-label="Órdenes registradas">
-                <thead class="table-light"><tr><th>Orden</th><th>Paciente</th><th>Vínculo</th><th>Registro</th><th>Opciones</th></tr></thead>
+                <thead class="table-light"><tr><th>Orden</th><th>Paciente</th><th>Vínculo</th><th>Fecha de atención</th><th>Registro en Lima</th><th>Opciones</th></tr></thead>
                 <tbody>
                     @forelse ($orders as $order)
                         <tr>
                             <th scope="row"><span class="configuration-record"><i class="fa-solid fa-file-medical" aria-hidden="true"></i>{{ sprintf('OA-%06d', $order->id) }}</span></th>
                             <td><span class="configuration-mobile-label" aria-hidden="true">Paciente</span>{{ $order->last_names }}, {{ $order->first_names }}</td>
                             <td><span class="configuration-mobile-label" aria-hidden="true">Vínculo</span>{{ $order->affiliation === 'kolpa' ? 'KOLPA' : $order->contractor }}</td>
-                            <td>{{ \Illuminate\Support\Carbon::parse($order->created_at)->setTimezone('America/Lima')->format('d/m/Y H:i') }}</td>
+                            <td><span class="configuration-mobile-label" aria-hidden="true">Fecha de atención</span>{{ \Illuminate\Support\Carbon::parse($order->attention_date)->format('d/m/Y') }}</td>
+                            <td><span class="configuration-mobile-label" aria-hidden="true">Registro en Lima</span>{{ \Illuminate\Support\Carbon::parse($order->created_at, 'UTC')->setTimezone('America/Lima')->format('d/m/Y H:i') }}</td>
                             <td class="configuration-row-actions">@include('attention-orders.actions', ['showLink' => true])</td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="configuration-empty">Aún no hay órdenes de atención en esta sede.</td></tr>
+                        <tr><td colspan="6" class="configuration-empty">Aún no hay órdenes de atención en esta sede.</td></tr>
                     @endforelse
                 </tbody>
             </table>

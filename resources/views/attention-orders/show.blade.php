@@ -19,7 +19,8 @@
                 <dt class="col-sm-4">Puesto de trabajo</dt><dd class="col-sm-8">{{ $order->job_title ?? '—' }}</dd>
                 <dt class="col-sm-4">Área de trabajo</dt><dd class="col-sm-8">{{ $order->work_area ?? '—' }}</dd>
                 <dt class="col-sm-4">Motivo de atención</dt><dd class="col-sm-8 text-break">{{ $order->reason ?? '—' }}</dd>
-                <dt class="col-sm-4">Fecha de registro</dt><dd class="col-sm-8">{{ \Illuminate\Support\Carbon::parse($order->created_at)->setTimezone('America/Lima')->format('d/m/Y H:i') }}</dd>
+                <dt class="col-sm-4">Fecha de atención</dt><dd class="col-sm-8">{{ \Illuminate\Support\Carbon::parse($order->attention_date)->format('d/m/Y') }}</dd>
+                <dt class="col-sm-4">Registro en Lima</dt><dd class="col-sm-8">{{ \Illuminate\Support\Carbon::parse($order->created_at, 'UTC')->setTimezone('America/Lima')->format('d/m/Y H:i') }}</dd>
                 <dt class="col-sm-4">Registrado por</dt><dd class="col-sm-8">{{ $order->responsible }}</dd>
             </dl>
             <div class="mt-3">@include('attention-orders.actions')</div>

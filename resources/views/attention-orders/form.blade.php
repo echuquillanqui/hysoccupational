@@ -19,8 +19,8 @@
         @if ($record)
             <div class="text-md-end">
                 <small class="d-block text-white-50">Fecha y hora de registro</small>
-                <strong><i class="fa-regular fa-calendar me-1" aria-hidden="true"></i>{{ \Illuminate\Support\Carbon::parse($record->created_at)->setTimezone('America/Lima')->format('d/m/Y') }}</strong>
-                <span class="ms-2"><i class="fa-regular fa-clock me-1" aria-hidden="true"></i>{{ \Illuminate\Support\Carbon::parse($record->created_at)->setTimezone('America/Lima')->format('H:i:s') }}</span>
+                <strong><i class="fa-regular fa-calendar me-1" aria-hidden="true"></i>{{ \Illuminate\Support\Carbon::parse($record->created_at, 'UTC')->setTimezone('America/Lima')->format('d/m/Y') }}</strong>
+                <span class="ms-2"><i class="fa-regular fa-clock me-1" aria-hidden="true"></i>{{ \Illuminate\Support\Carbon::parse($record->created_at, 'UTC')->setTimezone('America/Lima')->format('H:i:s') }}</span>
             </div>
         @else
             <div class="text-md-end" x-data="{

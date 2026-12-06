@@ -18,7 +18,8 @@ class AttentionOrderController extends Controller
     {
         $site = WorkSite::current($request);
         $dates = DateRange::fromRequest($request, 'date');
-        $orders = $site ? $dates->apply($this->orders($site->id), 'o.created_at')->orderByDesc('o.id')->paginate(20)->withQueryString() : null;
+        $orders = $site ? $dates->apply($this->orders($site->id), 'o.attention_date', dateOnly: true)
+            ->orderByDesc('o.attention_date')->orderByDesc('o.id')->paginate(20)->withQueryString() : null;
 
         return view('attention-orders.index', compact('site', 'orders', 'dates'));
     }
