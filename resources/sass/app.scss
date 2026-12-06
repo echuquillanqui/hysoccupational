@@ -248,6 +248,91 @@ body.cork-light {
     background: #eef2ff;
     font-weight: 800;
 }
+
+.crm-theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    min-height: 2.25rem;
+    padding: .35rem .65rem;
+    border: 1px solid #e0e6ed;
+    border-radius: .5rem;
+    color: #506690;
+    background: #fff;
+    font-size: .82rem;
+    font-weight: 700;
+}
+.crm-theme-toggle:hover,
+.crm-theme-toggle:focus-visible { color: #4361ee; border-color: #4361ee; background: #f1f4ff; }
+
+[data-bs-theme='dark'] body.cork-light,
+[data-bs-theme='dark'] .crm-main { color: #d3d8e0; background: #060818; }
+[data-bs-theme='dark'] .crm-sidebar {
+    border-color: #1b2e4b;
+    background: #0e1726;
+    box-shadow: 5px 0 20px rgba(0, 0, 0, .25);
+}
+[data-bs-theme='dark'] .crm-brand { color: #e0e6ed; }
+[data-bs-theme='dark'] .crm-brand:hover,
+[data-bs-theme='dark'] .crm-brand:focus-visible,
+[data-bs-theme='dark'] .crm-module-button:hover,
+[data-bs-theme='dark'] .crm-module-button:focus-visible,
+[data-bs-theme='dark'] .crm-planned-link:hover,
+[data-bs-theme='dark'] .crm-planned-link:focus-visible,
+[data-bs-theme='dark'] .crm-logout:hover,
+[data-bs-theme='dark'] .crm-logout:focus-visible { color: #8ea3ff; background: #18243a; }
+[data-bs-theme='dark'] .crm-module-button,
+[data-bs-theme='dark'] .crm-planned-link,
+[data-bs-theme='dark'] .crm-logout { color: #bfc9d4; }
+[data-bs-theme='dark'] .crm-module-button.is-active,
+[data-bs-theme='dark'] .crm-planned-link.is-active { color: #9cadff; background: #1c2942; box-shadow: inset 3px 0 #4361ee; }
+[data-bs-theme='dark'] .crm-subnav { border-color: #26364f; }
+[data-bs-theme='dark'] .crm-subnav-link { color: #9aa9bc; }
+[data-bs-theme='dark'] .crm-subnav-link::before { border-color: #506690; background: #0e1726; }
+[data-bs-theme='dark'] .crm-subnav-link:hover { color: #9cadff; background: #18243a; }
+[data-bs-theme='dark'] .crm-subnav-link.is-active { color: #9cadff; }
+[data-bs-theme='dark'] .crm-subnav-link.is-active::before { border-color: #6175f5; background: #6175f5; }
+[data-bs-theme='dark'] .crm-topbar {
+    border-color: #1b2e4b;
+    background: rgba(14, 23, 38, .96);
+    box-shadow: 0 1px 10px rgba(0, 0, 0, .3);
+}
+[data-bs-theme='dark'] .crm-site-chip { color: #d3d8e0; background: #18243a; }
+[data-bs-theme='dark'] .crm-user-avatar { color: #9cadff; background: #1c2942; }
+[data-bs-theme='dark'] .crm-theme-toggle { color: #bfc9d4; border-color: #26364f; background: #18243a; }
+[data-bs-theme='dark'] .crm-theme-toggle:hover { color: #fff; border-color: #6175f5; background: #1c2942; }
+
+[data-bs-theme='dark'] .cork-light .card,
+[data-bs-theme='dark'] .cork-light .modal-content,
+[data-bs-theme='dark'] .cork-light .crm-filter-bar,
+[data-bs-theme='dark'] .configuration-directory,
+[data-bs-theme='dark'] .configuration-header,
+[data-bs-theme='dark'] .attention-order-patient {
+    color: #d3d8e0;
+    border-color: #26364f;
+    background: #0e1726;
+    box-shadow: 0 1px 15px 1px rgba(0, 0, 0, .2);
+}
+[data-bs-theme='dark'] .configuration-heading p,
+[data-bs-theme='dark'] .form-text,
+[data-bs-theme='dark'] .text-body-secondary { color: #9aa9bc !important; }
+[data-bs-theme='dark'] .cork-light .card-header,
+[data-bs-theme='dark'] .cork-light .card-footer { border-color: #26364f; background-color: #0e1726 !important; }
+[data-bs-theme='dark'] .cork-light .form-control,
+[data-bs-theme='dark'] .cork-light .form-select,
+[data-bs-theme='dark'] .catalog-picker > .bootstrap-select > .dropdown-toggle {
+    color: #d3d8e0;
+    border-color: #3b4c66;
+    background-color: #18243a;
+}
+[data-bs-theme='dark'] .cork-light .form-control:focus,
+[data-bs-theme='dark'] .cork-light .form-select:focus { border-color: #6175f5; background-color: #18243a; }
+[data-bs-theme='dark'] .cork-light .table-light { --bs-table-bg: #18243a; --bs-table-color: #d3d8e0; }
+[data-bs-theme='dark'] .configuration-table tbody tr:hover > * { background-color: #151f33; }
+[data-bs-theme='dark'] .configuration-record i,
+[data-bs-theme='dark'] .configuration-count { color: #9cadff; background: #1c2942; }
+[data-bs-theme='dark'] .attention-patient-result:hover,
+[data-bs-theme='dark'] .attention-patient-result:focus-within { background-color: #18243a; border-color: #6175f5; }
 .permission-cell {
     display: grid;
     place-items: center;

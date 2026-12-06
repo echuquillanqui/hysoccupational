@@ -16,6 +16,13 @@
         <link rel="icon" href="{{ asset('favicon.ico') }}">
     @endif
     @vite(['resources/sass/app.scss', 'resources/js/app.js'])
+    <script>
+        (() => {
+            const saved = localStorage.getItem('hys-theme');
+            const theme = saved === 'dark' || saved === 'light' ? saved : 'light';
+            document.documentElement.dataset.bsTheme = theme;
+        })();
+    </script>
 </head>
 <body class="cork-light">
     @if (session('status'))
@@ -28,7 +35,15 @@
         <span hidden data-toast-warning>Revisa los datos indicados en el formulario.</span>
     @endif
 @auth
-    <div class="crm-shell d-flex" x-data="{ expanded: window.innerWidth >= 992 }">
+    <div class="crm-shell d-flex" x-data="{
+        expanded: window.innerWidth >= 992,
+        theme: document.documentElement.dataset.bsTheme || 'light',
+        toggleTheme() {
+            this.theme = this.theme === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.bsTheme = this.theme;
+            localStorage.setItem('hys-theme', this.theme);
+        }
+    }">
         <aside class="crm-sidebar p-2" :class="{ 'is-expanded': expanded }">
             <button type="button" class="crm-brand crm-nav-item mb-3" @click="expanded = !expanded"
                 :aria-expanded="expanded.toString()" aria-controls="crm-nav" aria-label="Expandir o contraer menú" title="Menú">
@@ -88,6 +103,12 @@
                     @if (request()->attributes->get('can_change_work_site') && !request()->routeIs('work-site.*'))
                         <a class="small fw-semibold" href="{{ route('work-site.show') }}">{{ $workSiteHeader ? 'Cambiar sede' : 'Seleccionar sede' }}</a>
                     @endif
+                    <button type="button" class="crm-theme-toggle" @click="toggleTheme()"
+                        :aria-label="theme === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'"
+                        :title="theme === 'dark' ? 'Modo claro' : 'Modo oscuro'">
+                        <i class="fa-solid" :class="theme === 'dark' ? 'fa-sun' : 'fa-moon'" aria-hidden="true"></i>
+                        <span class="d-none d-sm-inline" x-text="theme === 'dark' ? 'Modo claro' : 'Modo oscuro'"></span>
+                    </button>
                 </div>
                 <div class="d-flex align-items-center gap-2 ms-auto">
                     <span class="crm-user-name fw-semibold">{{ auth()->user()->name }}</span>
