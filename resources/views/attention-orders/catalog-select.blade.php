@@ -10,15 +10,16 @@
     saving: false,
     draft: '',
     error: '',
-    async addOption() {
-        if (!this.draft.trim() || this.saving) return;
+    async addOption(value = this.draft) {
+        const name = String(value ?? '').trim();
+        if (!name || this.saving) return;
         this.saving = true;
         this.error = '';
         try {
             const response = await fetch(this.endpoint, {
                 method: 'POST',
                 headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
-                body: JSON.stringify({ site_id: this.site, kind: this.kind, name: this.draft.trim() })
+                body: JSON.stringify({ site_id: this.site, kind: this.kind, name })
             });
             if (!response.ok) {
                 const payload = await response.json().catch(() => ({}));
@@ -63,8 +64,8 @@
         <label class="form-label small" for="draft-{{ $field }}">Nombre de la nueva opción</label>
         <div class="input-group input-group-sm">
             <input id="draft-{{ $field }}" type="text" class="form-control" x-model="draft" x-ref="draft"
-                maxlength="{{ $maxLength ?? 120 }}" placeholder="{{ $placeholder }}" @keydown.enter.prevent="addOption()">
-            <button class="btn btn-primary" type="button" @click="addOption()" :disabled="saving || !draft.trim()">Agregar</button>
+                maxlength="{{ $maxLength ?? 120 }}" placeholder="{{ $placeholder }}" @keydown.enter.prevent="addOption($refs.draft.value)">
+            <button class="btn btn-primary" type="button" @click="addOption($refs.draft.value)" :disabled="saving">Agregar</button>
         </div>
         <p class="text-danger small mb-0 mt-1" x-show="error" x-text="error" role="alert"></p>
     </div>
