@@ -29,7 +29,10 @@
             if (!Array.from(select.options).some(option => option.value === item.name)) {
                 select.add(new Option(item.name, item.name, true, true));
             }
-            select.value = item.name;
+            Array.from(select.options).forEach(option => {
+                option.selected = option.value === item.name;
+            });
+            select.querySelector('option[value=""]')?.remove();
             select.dispatchEvent(new Event('change', { bubbles: true }));
             select.dispatchEvent(new CustomEvent('catalog:updated', { bubbles: true }));
             this.open = false;
