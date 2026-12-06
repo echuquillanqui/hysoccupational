@@ -98,6 +98,12 @@ Route::middleware('auth')->prefix('autorizaciones')->name('authorizations.')->gr
     Route::post('{authorization}/ejecutar', [ActionAuthorizationController::class, 'execute'])->name('execute');
 });
 
+Route::middleware(['auth', RequirePermission::class.':support.request'])->prefix('soporte')->name('support.')->group(function () {
+    Route::get('/', [SupportManagementController::class, 'portal'])->name('portal');
+    Route::post('tickets', [SupportManagementController::class, 'requestTicket'])->name('request');
+    Route::post('tickets/{ticket}/mensajes', [SupportManagementController::class, 'addMessage'])->name('messages.store');
+});
+
 Route::middleware(['auth', RequirePermission::class.':patients.view'])->prefix('atenciones/pacientes')->name('patients.')->group(function () {
     Route::get('/', [PatientController::class, 'index'])->name('index');
     Route::get('nuevo', [PatientController::class, 'form'])->middleware(RequirePermission::class.':patients.create')->name('create');

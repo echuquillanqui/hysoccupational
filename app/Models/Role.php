@@ -19,6 +19,7 @@ class Role extends Model
         'Farmacia' => ['view' => 'pharmacy.view', 'dispense' => 'pharmacy.dispense', 'reverse' => 'pharmacy.reverse'],
         'Autorizaciones' => ['view' => 'authorizations.view', 'approve' => 'authorizations.approve'],
         'Valorización de atenciones' => ['view' => 'valuation.attentions.view'],
+        'Soporte técnico' => ['request' => 'support.request'],
     ];
 
     protected $fillable = ['name', 'permissions'];
@@ -34,6 +35,7 @@ class Role extends Model
     {
         return [
             'Administrador' => [
+                'support.request',
                 'dashboard.view', 'dashboard.export',
                 'roles.view', 'roles.create', 'roles.edit', 'roles.delete',
                 'users.view', 'users.create', 'users.edit', 'users.delete',
@@ -44,6 +46,7 @@ class Role extends Model
                 'authorizations.view', 'authorizations.approve',
             ],
             'Gerencia' => [
+                'support.request',
                 'dashboard.view', 'dashboard.export',
                 'configuration.view',
                 'logistics.view', 'logistics.valuation',
@@ -51,34 +54,41 @@ class Role extends Model
                 'authorizations.view', 'authorizations.approve',
             ],
             'Logística' => [
+                'support.request',
                 'configuration.view',
                 'logistics.view', 'logistics.create', 'logistics.edit', 'logistics.export',
                 'logistics.status', 'logistics.movement', 'logistics.request', 'logistics.valuation',
             ],
             'Médico' => [
+                'support.request',
                 'patients.view',
                 'attention-orders.view',
                 'clinical-history.view', 'clinical-history.edit', 'clinical-history.delete', 'clinical-history.status',
             ],
             'Enfermería' => [
+                'support.request',
                 'patients.view', 'patients.create', 'patients.edit',
                 'attention-orders.view', 'attention-orders.create', 'attention-orders.edit',
                 'clinical-history.view', 'clinical-history.edit',
             ],
             'Técnico asistencial' => [
+                'support.request',
                 'patients.view',
                 'attention-orders.view',
                 'clinical-history.view', 'clinical-history.edit',
             ],
             'Admisión' => [
+                'support.request',
                 'patients.view', 'patients.create', 'patients.edit', 'patients.status',
                 'attention-orders.view', 'attention-orders.create', 'attention-orders.edit', 'attention-orders.cancel',
                 'contractors.view', 'contractors.create',
             ],
             'Farmacia' => [
+                'support.request',
                 'pharmacy.view', 'pharmacy.dispense', 'pharmacy.reverse',
             ],
             'Seguridad y salud ocupacional' => [
+                'support.request',
                 'dashboard.view', 'dashboard.export',
                 'patients.view',
                 'attention-orders.view',
@@ -86,6 +96,7 @@ class Role extends Model
                 'valuation.attentions.view',
             ],
             'Recursos humanos' => [
+                'support.request',
                 'dashboard.view', 'dashboard.export',
                 'patients.view',
                 'attention-orders.view',

@@ -8,6 +8,8 @@ use App\Models\SupportPayment;
 use App\Models\SupportPlan;
 use App\Models\SupportSubscription;
 use App\Models\SupportTicket;
+use App\Models\SupportTicketMessage;
+use App\Support\WorkSite;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +18,41 @@ use Illuminate\Validation\ValidationException;
 
 class SupportManagementController extends Controller
 {
+    public function portal(Request $request)
+    {
+        $site = WorkSite::current($request);
+        abort_unless($site, 403);
+
+        return view('support.portal', [
+            'site' => $site,
+            'tickets' => SupportTicket::with(['company', 'messages.author'])->where('created_by', $request->user()->id)->latest('id')->paginate(15),
+        ]);
+    }
+
+    public function requestTicket(Request $request)
+    {
+        $site = WorkSite::current($request);
+        abort_unless($site, 403);
+        $data = $request->validate(['subject' => ['required', 'string', 'max:200'], 'description' => ['required', 'string', 'max:10000'],
+            'priority' => ['required', Rule::in(['low', 'medium', 'high', 'urgent'])]]);
+        $subscription = SupportSubscription::where('company_id', $site->company_id)->where('status', 'active')->latest('id')->first();
+        $ticket = SupportTicket::create($data + ['company_id' => $site->company_id, 'support_subscription_id' => $subscription?->id,
+            'created_by' => $request->user()->id, 'status' => 'open']);
+        SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'message' => $data['description']]);
+
+        return redirect()->route('support.portal')->with('status', 'Solicitud de soporte '.sprintf('ST-%06d', $ticket->id).' registrada.');
+    }
+
+    public function addMessage(Request $request, SupportTicket $ticket)
+    {
+        abort_unless($request->user()->is_system_admin || (int) $ticket->created_by === (int) $request->user()->id, 403);
+        $data = $request->validate(['message' => ['required', 'string', 'max:5000']]);
+        abort_if(in_array($ticket->status, ['closed', 'cancelled'], true), 409, 'El ticket está cerrado.');
+        SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'message' => trim($data['message'])]);
+
+        return back()->with('status', 'Respuesta registrada.');
+    }
+
     public function index(Request $request)
     {
         $this->authorizeAdmin($request);
@@ -36,7 +73,7 @@ class SupportManagementController extends Controller
             'tab' => $tab, 'month' => $month, 'summary' => $summary, 'invoices' => $invoices,
             'plans' => SupportPlan::orderBy('name')->get(), 'companies' => Company::orderBy('legal_name')->get(),
             'subscriptions' => SupportSubscription::with(['company', 'plan'])->latest('id')->get(),
-            'tickets' => SupportTicket::with(['company', 'subscription.plan'])->latest('id')->limit(100)->get(),
+            'tickets' => SupportTicket::with(['company', 'subscription.plan', 'creator', 'messages.author'])->latest('id')->limit(100)->get(),
         ]);
     }
 

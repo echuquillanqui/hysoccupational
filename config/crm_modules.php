@@ -24,7 +24,10 @@ return [
     'soporte' => [
         'label' => 'Soporte y cobros',
         'icon' => 'fa-headset',
-        'links' => [['support.index', 'system-support.manage', 'Gestión de soporte']],
+        'links' => [
+            ['support.portal', 'support.request', 'Solicitar soporte'],
+            ['support.index', 'system-support.manage', 'Gestión de soporte'],
+        ],
         'planned' => [],
     ],
     'atenciones' => [

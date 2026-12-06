@@ -10,7 +10,7 @@ class ResolveWorkSite
 {
     public function handle(Request $request, Closure $next)
     {
-        if (!$request->user()) {
+        if (! $request->user()) {
             return $next($request);
         }
 
@@ -22,14 +22,14 @@ class ResolveWorkSite
         if (($selection['date'] ?? null) === WorkSite::date() && isset($selection['id'])) {
             $site = (clone $available)->with('company')->find($selection['id']);
         }
-        if (!$site && $sample->count() === 1) {
+        if (! $site && $sample->count() === 1) {
             $site = $sample->sole()->load('company');
         }
         if ($site) {
             WorkSite::select($request, $site);
         } else {
             $request->session()->forget(WorkSite::SESSION_KEY);
-            if ($sample->count() > 1 && $request->routeIs('home', 'home.export', 'patients.*', 'attention-orders.*', 'clinical-history.*', 'logistics.*', 'contractors.*', 'pharmacy.*', 'authorizations.*')) {
+            if ($sample->count() > 1 && $request->routeIs('home', 'home.export', 'patients.*', 'attention-orders.*', 'clinical-history.*', 'logistics.*', 'contractors.*', 'pharmacy.*', 'authorizations.*', 'support.portal', 'support.request')) {
                 return redirect()->route('work-site.show');
             }
         }

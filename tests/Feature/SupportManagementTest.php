@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Company;
+use App\Models\Role;
 use App\Models\SupportInvoice;
 use App\Models\SupportPlan;
 use App\Models\SupportSubscription;
+use App\Models\SupportTicket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -41,5 +43,34 @@ class SupportManagementTest extends TestCase
             'company_id' => $company->id, 'subject' => 'Error de acceso', 'description' => 'El usuario no puede iniciar sesión.', 'priority' => 'high',
         ])->assertRedirect(route('support.index', ['tab' => 'tickets']));
         $this->assertDatabaseHas('support_tickets', ['company_id' => $company->id, 'support_subscription_id' => $subscription->id, 'status' => 'open']);
+    }
+
+    public function test_user_requests_support_for_the_active_company_and_follows_the_conversation(): void
+    {
+        $company = Company::create(['ruc' => '20987654321', 'legal_name' => 'Cliente Portal']);
+        $site = $company->sites()->create(['name' => 'Sede principal']);
+        $role = Role::create(['name' => 'Solicitante', 'permissions' => ['support.request']]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $user->sites()->attach($site);
+
+        $this->actingAs($user)->get(route('support.portal'))->assertOk()->assertSee('Solicitar soporte');
+        $this->post(route('support.request'), [
+            'subject' => 'No puedo registrar una atención',
+            'description' => 'El formulario muestra un error al guardar.',
+            'priority' => 'high',
+        ])->assertRedirect(route('support.portal'));
+
+        $ticket = SupportTicket::sole();
+        $this->assertSame($company->id, $ticket->company_id);
+        $this->assertSame($user->id, $ticket->created_by);
+        $this->assertDatabaseHas('support_ticket_messages', [
+            'support_ticket_id' => $ticket->id,
+            'user_id' => $user->id,
+            'message' => 'El formulario muestra un error al guardar.',
+        ]);
+
+        $this->post(route('support.messages.store', $ticket), ['message' => 'Adjunto más información.'])->assertRedirect();
+        $other = User::factory()->create();
+        $this->actingAs($other)->post(route('support.messages.store', $ticket), ['message' => 'Mensaje ajeno.'])->assertForbidden();
     }
 }

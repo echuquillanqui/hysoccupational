@@ -22,4 +22,14 @@ class SupportTicket extends Model
     {
         return $this->belongsTo(SupportSubscription::class, 'support_subscription_id');
     }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
+    }
+
+    public function messages()
+    {
+        return $this->hasMany(SupportTicketMessage::class)->oldest('id');
+    }
 }
