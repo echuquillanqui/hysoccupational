@@ -17,6 +17,7 @@ return [
             ['access.users', ['users.view', 'users.create', 'users.edit', 'users.assign', 'users.delete', 'users.status', 'users.stamp'], 'Usuarios'],
             ['authorizations.index', ['authorizations.view', 'authorizations.approve', 'attention-orders.cancel', 'pharmacy.reverse'], 'Autorizaciones'],
             ['configuration.index', 'configuration.view', 'Configuración'],
+            ['configuration.cie10.index', 'configuration.view', 'Catálogo CIE-10'],
             ['contractors.index', 'contractors.view', 'Contratistas'],
         ],
         'planned' => ['Configuración de documentos', 'Otros catálogos generales'],

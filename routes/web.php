@@ -1,21 +1,23 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AccessController;
 use App\Http\Controllers\ActionAuthorizationController;
 use App\Http\Controllers\AttentionOrderController;
 use App\Http\Controllers\BrandingController;
+use App\Http\Controllers\Cie10ConfigurationController;
 use App\Http\Controllers\ClinicalHistoryController;
-use App\Http\Controllers\MedicalStampController;
 use App\Http\Controllers\CompanyConfigurationController;
 use App\Http\Controllers\ContractorController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LogisticsController;
+use App\Http\Controllers\MedicalStampController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PharmacyController;
+use App\Http\Controllers\SupportManagementController;
 use App\Http\Controllers\ValuationController;
 use App\Http\Controllers\WorkSiteController;
-use App\Http\Controllers\SupportManagementController;
 use App\Http\Middleware\RequirePermission;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return redirect()->route(auth()->check() ? 'home' : 'login');
@@ -139,8 +141,8 @@ Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix(
         ->whereNumber(['order', 'receipt'])->name('receipt.evidence');
 });
 
-Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
-Route::get('/home/export/{format}', [App\Http\Controllers\HomeController::class, 'export'])
+Route::get('/home', [HomeController::class, 'index'])->name('home');
+Route::get('/home/export/{format}', [HomeController::class, 'export'])
     ->middleware(['auth', RequirePermission::class.':dashboard.export'])
     ->whereIn('format', ['xlsx', 'pdf'])->name('home.export');
 
@@ -162,13 +164,16 @@ Route::middleware('auth')->prefix('administracion')->group(function () {
     });
     Route::prefix('configuracion')->middleware(RequirePermission::class.':configuration.view')->group(function () {
         Route::get('/', [CompanyConfigurationController::class, 'index'])->name('configuration.index');
+        Route::get('cie10', [Cie10ConfigurationController::class, 'index'])->name('configuration.cie10.index');
         Route::get('empresas/{company}/logo', [CompanyConfigurationController::class, 'logo'])->name('configuration.companies.logo');
         Route::middleware(RequirePermission::class.':configuration.create')->group(function () {
             Route::post('empresas', [CompanyConfigurationController::class, 'storeCompany'])->name('configuration.companies.store');
+            Route::post('cie10', [Cie10ConfigurationController::class, 'store'])->name('configuration.cie10.store');
             Route::post('empresas/{company}/sedes', [CompanyConfigurationController::class, 'storeSite'])->name('configuration.sites.store');
         });
         Route::middleware(RequirePermission::class.':configuration.edit')->group(function () {
             Route::put('empresas/{company}', [CompanyConfigurationController::class, 'storeCompany'])->name('configuration.companies.update');
+            Route::put('cie10/{cie10}', [Cie10ConfigurationController::class, 'store'])->name('configuration.cie10.update');
             Route::put('empresas/{company}/sedes/{site}', [CompanyConfigurationController::class, 'storeSite'])->name('configuration.sites.update');
         });
         Route::middleware(RequirePermission::class.':configuration.delete')->group(function () {
