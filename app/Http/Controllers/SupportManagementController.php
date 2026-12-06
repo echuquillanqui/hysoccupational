@@ -231,19 +231,6 @@ class SupportManagementController extends Controller
         return back()->with('status', 'Pago registrado correctamente.');
     }
 
-    public function saveTicket(Request $request)
-    {
-        $this->authorizeAdmin($request);
-        $data = $request->validate(['company_id' => ['required', 'exists:companies,id'],
-            'subject' => ['required', 'string', 'max:200'], 'description' => ['required', 'string', 'max:10000'],
-            'priority' => ['required', Rule::in(['low', 'medium', 'high', 'urgent'])], 'due_at' => ['nullable', 'date'], ]);
-        $subscription = SupportSubscription::where('company_id', $data['company_id'])->where('status', 'active')->latest('id')->first();
-        $ticket = SupportTicket::create($data + ['support_subscription_id' => $subscription?->id, 'created_by' => $request->user()->id, 'status' => 'open']);
-        SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'message' => $data['description']]);
-
-        return redirect()->route('support.index', ['tab' => 'tickets', 'ticket' => $ticket->id])->with('status', 'Ticket registrado. Chat activado.');
-    }
-
     public function updateTicket(Request $request, SupportTicket $ticket)
     {
         $this->authorizeAdmin($request);

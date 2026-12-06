@@ -8,6 +8,7 @@ use App\Models\SupportInvoice;
 use App\Models\SupportPlan;
 use App\Models\SupportSubscription;
 use App\Models\SupportTicket;
+use App\Models\SupportTicketMessage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -39,12 +40,14 @@ class SupportManagementTest extends TestCase
             'amount' => '50.00', 'paid_on' => '2026-12-05', 'method' => 'yape', 'reference' => 'OP-001',
         ])->assertRedirect();
         $this->assertDatabaseHas('support_invoices', ['id' => $invoice->id, 'paid_amount' => '50.00', 'status' => 'partial']);
-        $this->post(route('support.tickets.store'), [
-            'company_id' => $company->id, 'subject' => 'Error de acceso', 'description' => 'El usuario no puede iniciar sesión.', 'priority' => 'high',
-        ])->assertRedirect(route('support.index', ['tab' => 'tickets', 'ticket' => 1]));
+        $requester = User::factory()->create();
+        $ticket = SupportTicket::create([
+            'company_id' => $company->id, 'support_subscription_id' => $subscription->id, 'created_by' => $requester->id,
+            'subject' => 'Error de acceso', 'description' => 'El usuario no puede iniciar sesión.', 'priority' => 'high', 'status' => 'open',
+        ]);
+        SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $requester->id, 'message' => $ticket->description]);
         $this->assertDatabaseHas('support_tickets', ['company_id' => $company->id, 'support_subscription_id' => $subscription->id, 'status' => 'open']);
-        $this->assertDatabaseHas('support_ticket_messages', ['support_ticket_id' => 1, 'user_id' => $admin->id]);
-        $ticket = SupportTicket::sole();
+        $this->assertDatabaseHas('support_ticket_messages', ['support_ticket_id' => $ticket->id, 'user_id' => $requester->id]);
         $this->get(route('support.index', ['tab' => 'tickets', 'company_id' => $company->id]))
             ->assertOk()->assertSee('1 ticket activo')->assertSee('Filtrar por empresa');
         $this->getJson(route('support.conversations'))->assertOk()->assertJsonPath('conversations.0.id', $ticket->id);
