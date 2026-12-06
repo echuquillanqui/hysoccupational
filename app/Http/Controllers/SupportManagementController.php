@@ -1,0 +1,151 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Company;
+use App\Models\SupportInvoice;
+use App\Models\SupportPayment;
+use App\Models\SupportPlan;
+use App\Models\SupportSubscription;
+use App\Models\SupportTicket;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class SupportManagementController extends Controller
+{
+    public function index(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate(['tab' => ['nullable', Rule::in(['summary', 'plans', 'subscriptions', 'billing', 'tickets'])], 'month' => ['nullable', 'date_format:Y-m']]);
+        $tab = $data['tab'] ?? 'summary';
+        $month = $data['month'] ?? now('America/Lima')->format('Y-m');
+        $period = CarbonImmutable::createFromFormat('Y-m-d', $month.'-01', 'America/Lima');
+        SupportInvoice::where('status', 'pending')->whereDate('due_on', '<', today('America/Lima'))->update(['status' => 'overdue']);
+        $invoices = SupportInvoice::with(['company', 'subscription.plan', 'payments.recorder'])->whereDate('period', $period)->orderByDesc('id')->get();
+        $summary = [
+            'active' => SupportSubscription::where('status', 'active')->count(),
+            'billed' => $invoices->sum('amount'), 'paid' => $invoices->sum('paid_amount'),
+            'pending' => $invoices->sum(fn ($invoice) => max(0, (float) $invoice->amount - (float) $invoice->paid_amount)),
+            'tickets' => SupportTicket::whereIn('status', ['open', 'in_progress', 'waiting'])->count(),
+        ];
+
+        return view('support.index', [
+            'tab' => $tab, 'month' => $month, 'summary' => $summary, 'invoices' => $invoices,
+            'plans' => SupportPlan::orderBy('name')->get(), 'companies' => Company::orderBy('legal_name')->get(),
+            'subscriptions' => SupportSubscription::with(['company', 'plan'])->latest('id')->get(),
+            'tickets' => SupportTicket::with(['company', 'subscription.plan'])->latest('id')->limit(100)->get(),
+        ]);
+    }
+
+    public function savePlan(Request $request, ?SupportPlan $plan = null)
+    {
+        $this->authorizeAdmin($request);
+        $plan ??= new SupportPlan;
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120', Rule::unique('support_plans', 'name')->ignore($plan->id)],
+            'description' => ['nullable', 'string', 'max:2000'], 'monthly_price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
+            'currency' => ['required', Rule::in(['PEN'])], 'ticket_limit' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'hours_limit' => ['nullable', 'numeric', 'min:0.5', 'max:100000'], 'active' => ['nullable', 'boolean'],
+        ]);
+        $data['active'] = $request->boolean('active');
+        $plan->fill($data)->save();
+
+        return redirect()->route('support.index', ['tab' => 'plans'])->with('status', $plan->wasRecentlyCreated ? 'Plan registrado.' : 'Plan actualizado.');
+    }
+
+    public function saveSubscription(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate([
+            'company_id' => ['required', 'integer', 'exists:companies,id'], 'support_plan_id' => ['required', 'integer', 'exists:support_plans,id'],
+            'monthly_price' => ['required', 'numeric', 'min:0', 'max:9999999999'], 'currency' => ['required', Rule::in(['PEN'])],
+            'billing_day' => ['required', 'integer', 'between:1,28'], 'starts_on' => ['required', 'date_format:Y-m-d'],
+            'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'], 'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+        if (SupportSubscription::where('company_id', $data['company_id'])->where('status', 'active')->exists()) {
+            throw ValidationException::withMessages(['company_id' => 'La empresa ya tiene una suscripción activa.']);
+        }
+        SupportSubscription::create($data + ['status' => 'active']);
+
+        return redirect()->route('support.index', ['tab' => 'subscriptions'])->with('status', 'Suscripción registrada.');
+    }
+
+    public function updateSubscription(Request $request, SupportSubscription $subscription)
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate(['status' => ['required', Rule::in(['active', 'suspended', 'cancelled'])]]);
+        $subscription->update($data + ['ends_on' => $data['status'] === 'cancelled' ? today('America/Lima') : $subscription->ends_on]);
+
+        return back()->with('status', 'Estado de la suscripción actualizado.');
+    }
+
+    public function generateInvoices(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m']]);
+        $period = CarbonImmutable::createFromFormat('Y-m-d', $data['month'].'-01', 'America/Lima');
+        $end = $period->endOfMonth();
+        $created = 0;
+        SupportSubscription::where('status', 'active')->whereDate('starts_on', '<=', $end)
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $period))->each(function ($subscription) use ($period, &$created) {
+                if (SupportInvoice::where('support_subscription_id', $subscription->id)->whereDate('period', $period)->exists()) {
+                    return;
+                }
+                $due = $period->setDay(min($subscription->billing_day, $period->daysInMonth));
+                $invoice = SupportInvoice::create(['support_subscription_id' => $subscription->id, 'company_id' => $subscription->company_id,
+                    'period' => $period, 'due_on' => $due, 'amount' => $subscription->monthly_price, 'currency' => $subscription->currency, 'status' => 'pending']);
+                $invoice->update(['number' => sprintf('SOP-%s-%06d', $period->format('Ym'), $invoice->id)]);
+                $created++;
+            });
+
+        return redirect()->route('support.index', ['tab' => 'billing', 'month' => $data['month']])->with('status', "Se generaron $created cargos mensuales.");
+    }
+
+    public function savePayment(Request $request, SupportInvoice $invoice)
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate(['amount' => ['required', 'numeric', 'min:0.01'], 'paid_on' => ['required', 'date_format:Y-m-d'],
+            'method' => ['required', Rule::in(['transfer', 'yape', 'plin', 'cash', 'deposit', 'other'])], 'reference' => ['nullable', 'string', 'max:100'], 'notes' => ['nullable', 'string', 'max:1000']]);
+        DB::transaction(function () use ($request, $invoice, $data) {
+            $locked = SupportInvoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $balance = (float) $locked->amount - (float) $locked->paid_amount;
+            if ((float) $data['amount'] > $balance + 0.001) {
+                throw ValidationException::withMessages(['amount' => 'El pago supera el saldo pendiente.']);
+            }
+            SupportPayment::create($data + ['support_invoice_id' => $locked->id, 'recorded_by' => $request->user()->id]);
+            $paid = (float) $locked->paid_amount + (float) $data['amount'];
+            $locked->update(['paid_amount' => $paid, 'status' => $paid + 0.001 >= (float) $locked->amount ? 'paid' : 'partial']);
+        });
+
+        return back()->with('status', 'Pago registrado correctamente.');
+    }
+
+    public function saveTicket(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate(['company_id' => ['required', 'exists:companies,id'],
+            'subject' => ['required', 'string', 'max:200'], 'description' => ['required', 'string', 'max:10000'],
+            'priority' => ['required', Rule::in(['low', 'medium', 'high', 'urgent'])], 'due_at' => ['nullable', 'date'], ]);
+        $subscription = SupportSubscription::where('company_id', $data['company_id'])->where('status', 'active')->latest('id')->first();
+        SupportTicket::create($data + ['support_subscription_id' => $subscription?->id, 'created_by' => $request->user()->id, 'status' => 'open']);
+
+        return redirect()->route('support.index', ['tab' => 'tickets'])->with('status', 'Ticket registrado.');
+    }
+
+    public function updateTicket(Request $request, SupportTicket $ticket)
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate(['status' => ['required', Rule::in(['open', 'in_progress', 'waiting', 'resolved', 'closed', 'cancelled'])]]);
+        $ticket->update($data + ['resolved_at' => in_array($data['status'], ['resolved', 'closed'], true) ? now() : null]);
+
+        return back()->with('status', 'Estado del ticket actualizado.');
+    }
+
+    private function authorizeAdmin(Request $request): void
+    {
+        abort_unless($request->user()?->is_system_admin, 403);
+    }
+}

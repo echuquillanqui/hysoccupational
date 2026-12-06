@@ -21,6 +21,12 @@ return [
         ],
         'planned' => ['Configuración de documentos', 'Otros catálogos generales'],
     ],
+    'soporte' => [
+        'label' => 'Soporte y cobros',
+        'icon' => 'fa-headset',
+        'links' => [['support.index', 'system-support.manage', 'Gestión de soporte']],
+        'planned' => [],
+    ],
     'atenciones' => [
         'label' => 'Atenciones',
         'icon' => 'fa-stethoscope',

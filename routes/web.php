@@ -14,6 +14,7 @@ use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PharmacyController;
 use App\Http\Controllers\ValuationController;
 use App\Http\Controllers\WorkSiteController;
+use App\Http\Controllers\SupportManagementController;
 use App\Http\Middleware\RequirePermission;
 
 Route::get('/', function () {
@@ -136,6 +137,17 @@ Route::get('/home/export/{format}', [App\Http\Controllers\HomeController::class,
     ->whereIn('format', ['xlsx', 'pdf'])->name('home.export');
 
 Route::middleware('auth')->prefix('administracion')->group(function () {
+    Route::prefix('soporte')->name('support.')->group(function () {
+        Route::get('/', [SupportManagementController::class, 'index'])->name('index');
+        Route::post('planes', [SupportManagementController::class, 'savePlan'])->name('plans.store');
+        Route::put('planes/{plan}', [SupportManagementController::class, 'savePlan'])->name('plans.update');
+        Route::post('suscripciones', [SupportManagementController::class, 'saveSubscription'])->name('subscriptions.store');
+        Route::patch('suscripciones/{subscription}', [SupportManagementController::class, 'updateSubscription'])->name('subscriptions.update');
+        Route::post('facturacion/generar', [SupportManagementController::class, 'generateInvoices'])->name('invoices.generate');
+        Route::post('facturacion/{invoice}/pagos', [SupportManagementController::class, 'savePayment'])->name('payments.store');
+        Route::post('tickets', [SupportManagementController::class, 'saveTicket'])->name('tickets.store');
+        Route::patch('tickets/{ticket}', [SupportManagementController::class, 'updateTicket'])->name('tickets.update');
+    });
     Route::prefix('contratistas')->middleware(RequirePermission::class.':contractors.view')->name('contractors.')->group(function () {
         Route::get('/', [ContractorController::class, 'index'])->name('index');
         Route::post('/', [ContractorController::class, 'store'])->middleware(RequirePermission::class.':contractors.create')->name('store');
