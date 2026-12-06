@@ -103,9 +103,14 @@ class SupportManagementController extends Controller
     public function index(Request $request)
     {
         $this->authorizeAdmin($request);
-        $data = $request->validate(['tab' => ['nullable', Rule::in(['summary', 'plans', 'subscriptions', 'billing', 'tickets', 'history'])], 'month' => ['nullable', 'date_format:Y-m']]);
+        $data = $request->validate([
+            'tab' => ['nullable', Rule::in(['summary', 'plans', 'subscriptions', 'billing', 'tickets', 'history'])],
+            'month' => ['nullable', 'date_format:Y-m'],
+            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
+        ]);
         $tab = $data['tab'] ?? 'summary';
         $month = $data['month'] ?? now('America/Lima')->format('Y-m');
+        $companyId = $data['company_id'] ?? null;
         $period = CarbonImmutable::createFromFormat('Y-m-d', $month.'-01', 'America/Lima');
         SupportInvoice::where('status', 'pending')->whereDate('due_on', '<', today('America/Lima'))->update(['status' => 'overdue']);
         $invoices = SupportInvoice::with(['company', 'subscription.plan', 'payments.recorder'])->whereDate('period', $period)->orderByDesc('id')->get();
@@ -115,13 +120,30 @@ class SupportManagementController extends Controller
             'pending' => $invoices->sum(fn ($invoice) => max(0, (float) $invoice->amount - (float) $invoice->paid_amount)),
             'tickets' => SupportTicket::whereIn('status', ['open', 'in_progress', 'waiting'])->count(),
         ];
+        $activeStatuses = ['open', 'in_progress', 'waiting'];
+        $finalStatuses = ['resolved', 'closed', 'cancelled'];
+        $ticketStats = [
+            'active' => SupportTicket::whereIn('status', $activeStatuses)->count(),
+            'history' => SupportTicket::whereIn('status', $finalStatuses)->count(),
+            'unread' => SupportTicketMessage::whereNull('read_at')->where('user_id', '!=', $request->user()->id)
+                ->whereIn('support_ticket_id', SupportTicket::whereIn('status', $activeStatuses)->select('id'))->count(),
+        ];
+        $activeByCompany = SupportTicket::whereIn('status', $activeStatuses)->groupBy('company_id')
+            ->selectRaw('company_id, count(*) as total')->pluck('total', 'company_id');
+        $historyByCompany = SupportTicket::whereIn('status', $finalStatuses)->groupBy('company_id')
+            ->selectRaw('company_id, count(*) as total')->pluck('total', 'company_id');
+        $companies = Company::orderBy('legal_name')->get()->each(function ($company) use ($activeByCompany, $historyByCompany) {
+            $company->setAttribute('active_support_tickets_count', (int) ($activeByCompany[$company->id] ?? 0));
+            $company->setAttribute('history_support_tickets_count', (int) ($historyByCompany[$company->id] ?? 0));
+        });
 
         return view('support.index', [
-            'tab' => $tab, 'month' => $month, 'summary' => $summary, 'invoices' => $invoices,
-            'plans' => SupportPlan::orderBy('name')->get(), 'companies' => Company::orderBy('legal_name')->get(),
+            'tab' => $tab, 'month' => $month, 'companyId' => $companyId, 'ticketStats' => $ticketStats, 'summary' => $summary, 'invoices' => $invoices,
+            'plans' => SupportPlan::orderBy('name')->get(), 'companies' => $companies,
             'subscriptions' => SupportSubscription::with(['company', 'plan'])->latest('id')->get(),
             'tickets' => SupportTicket::with(['company', 'subscription.plan', 'creator', 'messages.author'])
-                ->when($tab === 'history', fn ($query) => $query->whereIn('status', ['resolved', 'closed', 'cancelled']), fn ($query) => $query->whereIn('status', ['open', 'in_progress', 'waiting']))
+                ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
+                ->when($tab === 'history', fn ($query) => $query->whereIn('status', $finalStatuses), fn ($query) => $query->whereIn('status', $activeStatuses))
                 ->latest('id')->limit(100)->get(),
         ]);
     }

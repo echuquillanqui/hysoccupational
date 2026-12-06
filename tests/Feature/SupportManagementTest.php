@@ -45,12 +45,14 @@ class SupportManagementTest extends TestCase
         $this->assertDatabaseHas('support_tickets', ['company_id' => $company->id, 'support_subscription_id' => $subscription->id, 'status' => 'open']);
         $this->assertDatabaseHas('support_ticket_messages', ['support_ticket_id' => 1, 'user_id' => $admin->id]);
         $ticket = SupportTicket::sole();
+        $this->get(route('support.index', ['tab' => 'tickets', 'company_id' => $company->id]))
+            ->assertOk()->assertSee('1 ticket activo')->assertSee('Filtrar por empresa');
         $this->getJson(route('support.conversations'))->assertOk()->assertJsonPath('conversations.0.id', $ticket->id);
         $this->getJson(route('support.messages.index', $ticket))->assertOk()->assertJsonPath('can_send', true);
         $this->patch(route('support.tickets.update', $ticket), ['status' => 'resolved'])->assertRedirect();
         $this->patch(route('support.tickets.update', $ticket), ['status' => 'open'])->assertSessionHasErrors('status');
         $this->assertDatabaseHas('support_tickets', ['id' => $ticket->id, 'status' => 'resolved']);
-        $this->get(route('support.index', ['tab' => 'history']))->assertOk()->assertSee('Ver historial');
+        $this->get(route('support.index', ['tab' => 'history', 'company_id' => $company->id]))->assertOk()->assertSee('Ver historial');
     }
 
     public function test_user_requests_support_for_the_active_company_and_follows_the_conversation(): void
