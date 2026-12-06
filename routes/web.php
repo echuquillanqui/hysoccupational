@@ -153,6 +153,7 @@ Route::middleware('auth')->prefix('administracion')->group(function () {
         Route::patch('suscripciones/{subscription}', [SupportManagementController::class, 'updateSubscription'])->name('subscriptions.update');
         Route::post('facturacion/generar', [SupportManagementController::class, 'generateInvoices'])->name('invoices.generate');
         Route::post('facturacion/{invoice}/pagos', [SupportManagementController::class, 'savePayment'])->name('payments.store');
+        Route::get('pagos/{payment}/comprobante', [SupportManagementController::class, 'paymentProof'])->name('payments.proof');
         Route::patch('tickets/{ticket}', [SupportManagementController::class, 'updateTicket'])->name('tickets.update');
     });
     Route::prefix('contratistas')->middleware(RequirePermission::class.':contractors.view')->name('contractors.')->group(function () {

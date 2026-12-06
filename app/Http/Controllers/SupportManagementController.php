@@ -13,6 +13,7 @@ use App\Support\WorkSite;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -204,8 +205,9 @@ class SupportManagementController extends Controller
                     return;
                 }
                 $due = $period->setDay(min($subscription->billing_day, $period->daysInMonth));
+                $amount = (float) $subscription->monthly_price;
                 $invoice = SupportInvoice::create(['support_subscription_id' => $subscription->id, 'company_id' => $subscription->company_id,
-                    'period' => $period, 'due_on' => $due, 'amount' => $subscription->monthly_price, 'currency' => $subscription->currency, 'status' => 'pending']);
+                    'period' => $period, 'due_on' => $due, 'amount' => $amount, 'currency' => $subscription->currency, 'status' => $amount > 0 ? 'pending' : 'paid']);
                 $invoice->update(['number' => sprintf('SOP-%s-%06d', $period->format('Ym'), $invoice->id)]);
                 $created++;
             });
@@ -217,19 +219,40 @@ class SupportManagementController extends Controller
     {
         $this->authorizeAdmin($request);
         $data = $request->validate(['amount' => ['required', 'numeric', 'min:0.01'], 'paid_on' => ['required', 'date_format:Y-m-d'],
-            'method' => ['required', Rule::in(['transfer', 'yape', 'plin', 'cash', 'deposit', 'other'])], 'reference' => ['nullable', 'string', 'max:100'], 'notes' => ['nullable', 'string', 'max:1000']]);
-        DB::transaction(function () use ($request, $invoice, $data) {
-            $locked = SupportInvoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
-            $balance = (float) $locked->amount - (float) $locked->paid_amount;
-            if ((float) $data['amount'] > $balance + 0.001) {
-                throw ValidationException::withMessages(['amount' => 'El pago supera el saldo pendiente.']);
+            'method' => ['required', Rule::in(['transfer', 'yape', 'plin', 'cash', 'deposit', 'other'])], 'reference' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:1000'], 'proof' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120']]);
+        $proofPath = $request->file('proof')?->store('support-payments', 'local');
+        unset($data['proof']);
+        try {
+            DB::transaction(function () use ($request, $invoice, $data, $proofPath) {
+                $locked = SupportInvoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+                $balance = (float) $locked->amount - (float) $locked->paid_amount;
+                if ($balance <= 0) {
+                    throw ValidationException::withMessages(['amount' => 'Este cargo no tiene saldo pendiente.']);
+                }
+                if ((float) $data['amount'] > $balance + 0.001) {
+                    throw ValidationException::withMessages(['amount' => 'El pago supera el saldo pendiente.']);
+                }
+                SupportPayment::create($data + ['support_invoice_id' => $locked->id, 'recorded_by' => $request->user()->id, 'proof_path' => $proofPath]);
+                $paid = (float) $locked->paid_amount + (float) $data['amount'];
+                $locked->update(['paid_amount' => $paid, 'status' => $paid + 0.001 >= (float) $locked->amount ? 'paid' : 'partial']);
+            });
+        } catch (\Throwable $exception) {
+            if ($proofPath) {
+                Storage::disk('local')->delete($proofPath);
             }
-            SupportPayment::create($data + ['support_invoice_id' => $locked->id, 'recorded_by' => $request->user()->id]);
-            $paid = (float) $locked->paid_amount + (float) $data['amount'];
-            $locked->update(['paid_amount' => $paid, 'status' => $paid + 0.001 >= (float) $locked->amount ? 'paid' : 'partial']);
-        });
+            throw $exception;
+        }
 
         return back()->with('status', 'Pago registrado correctamente.');
+    }
+
+    public function paymentProof(Request $request, SupportPayment $payment)
+    {
+        $this->authorizeAdmin($request);
+        abort_unless($payment->proof_path && Storage::disk('local')->exists($payment->proof_path), 404);
+
+        return Storage::disk('local')->download($payment->proof_path, 'comprobante-'.$payment->id.'.'.pathinfo($payment->proof_path, PATHINFO_EXTENSION));
     }
 
     public function updateTicket(Request $request, SupportTicket $ticket)

@@ -5,12 +5,15 @@ namespace Tests\Feature;
 use App\Models\Company;
 use App\Models\Role;
 use App\Models\SupportInvoice;
+use App\Models\SupportPayment;
 use App\Models\SupportPlan;
 use App\Models\SupportSubscription;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class SupportManagementTest extends TestCase
@@ -19,6 +22,7 @@ class SupportManagementTest extends TestCase
 
     public function test_only_system_admin_manages_monthly_support_billing_and_tickets(): void
     {
+        Storage::fake('local');
         $user = User::factory()->create();
         $this->actingAs($user)->get(route('support.index'))->assertForbidden();
         $admin = User::factory()->create(['is_system_admin' => true]);
@@ -38,8 +42,17 @@ class SupportManagementTest extends TestCase
         $this->assertSame('SOP-202612-000001', $invoice->number);
         $this->post(route('support.payments.store', $invoice), [
             'amount' => '50.00', 'paid_on' => '2026-12-05', 'method' => 'yape', 'reference' => 'OP-001',
+            'notes' => 'Primer abono', 'proof' => UploadedFile::fake()->image('comprobante.jpg'),
         ])->assertRedirect();
         $this->assertDatabaseHas('support_invoices', ['id' => $invoice->id, 'paid_amount' => '50.00', 'status' => 'partial']);
+        $payment = SupportPayment::sole();
+        Storage::disk('local')->assertExists($payment->proof_path);
+        $this->get(route('support.payments.proof', $payment))->assertOk();
+        $freePlan = SupportPlan::create(['name' => 'Gratuito', 'monthly_price' => 0, 'currency' => 'PEN', 'active' => true]);
+        SupportSubscription::create(['company_id' => $company->id, 'support_plan_id' => $freePlan->id, 'monthly_price' => 0,
+            'currency' => 'PEN', 'billing_day' => 5, 'starts_on' => '2026-12-01', 'status' => 'active']);
+        $this->post(route('support.invoices.generate'), ['month' => '2026-12'])->assertRedirect();
+        $this->assertDatabaseHas('support_invoices', ['amount' => 0, 'paid_amount' => 0, 'status' => 'paid']);
         $requester = User::factory()->create();
         $ticket = SupportTicket::create([
             'company_id' => $company->id, 'support_subscription_id' => $subscription->id, 'created_by' => $requester->id,
