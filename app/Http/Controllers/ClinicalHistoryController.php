@@ -31,6 +31,25 @@ class ClinicalHistoryController extends Controller
         return response()->json($codes);
     }
 
+    public function searchMedications(Request $request)
+    {
+        $site = WorkSite::current($request);
+        abort_unless($site, 403);
+        $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']]);
+        $term = trim($data['q']);
+        $pattern = '%'.$term.'%';
+
+        $medications = DB::table('medications')->where('site_id', $site->id)->where('active', true)
+            ->where(fn ($query) => $query->where('code', 'like', $pattern)
+                ->orWhere('description', 'like', $pattern)
+                ->orWhere('presentation', 'like', $pattern))
+            ->orderByRaw('case when code = ? then 0 when code like ? then 1 else 2 end', [$term, $term.'%'])
+            ->orderBy('description')->limit(20)
+            ->get(['id', 'code', 'description', 'presentation', 'stock']);
+
+        return response()->json($medications);
+    }
+
     public function queue(Request $request)
     {
         $data = $request->validate([
@@ -78,13 +97,16 @@ class ClinicalHistoryController extends Controller
         if ($request->query('tab') === 'receta') {
             $prescriptions = DB::table('prescriptions')->where('attention_order_id', $order)->latest('id')->get();
             $canPrescribe = !$record->completed_at && $request->user()->hasPermission('clinical-history.edit');
-            $medications = $canPrescribe
-                ? DB::table('medications')->where('site_id', WorkSite::current($request)->id)->where('active', true)
-                    ->orderBy('description')->get(['id', 'code', 'description', 'presentation', 'stock', 'minimum_stock'])
+            $site = WorkSite::current($request);
+            $hasMedications = $canPrescribe && DB::table('medications')->where('site_id', $site->id)->where('active', true)->exists();
+            $oldMedicationIds = collect($request->old('items', []))->pluck('medication_id')->filter()->unique();
+            $medications = $canPrescribe && $oldMedicationIds->isNotEmpty()
+                ? DB::table('medications')->where('site_id', $site->id)->whereIn('id', $oldMedicationIds)
+                    ->get(['id', 'code', 'description', 'presentation', 'stock'])
                 : collect();
             $diagnosis = $canPrescribe ? $this->latestDiagnosis($order) : null;
 
-            return view('clinical-history.index', ['order' => $record] + compact('prescriptions', 'canPrescribe', 'medications', 'diagnosis'));
+            return view('clinical-history.index', ['order' => $record] + compact('prescriptions', 'canPrescribe', 'hasMedications', 'medications', 'diagnosis'));
         }
         if ($request->query('tab') === 'descanso') {
             $leave = DB::table('medical_leaves')->where('attention_order_id', $order)->first();

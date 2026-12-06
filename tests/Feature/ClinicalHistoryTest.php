@@ -163,7 +163,15 @@ class ClinicalHistoryTest extends TestCase
                 ['medication_id' => $medication, 'quantity' => 6, 'posology' => 'Posología de prueba'],
                 ['medication_id' => $secondMedication, 'quantity' => 2, 'posology' => 'Posología de prueba'],
             ]];
-        $this->get($tab)->assertOk()->assertSee('Enviar receta a Farmacia');
+        $this->get($tab)->assertOk()->assertSee('Enviar receta a Farmacia')
+            ->assertSee('Escribe al menos 2 caracteres')->assertDontSee('Medicamento de prueba');
+        $this->getJson(route('clinical-history.medications', ['q' => 'MED-01']))
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $medication)
+            ->assertJsonPath('0.stock', 5);
+        $this->getJson(route('clinical-history.medications', ['q' => 'Segundo']))
+            ->assertOk()->assertJsonPath('0.id', $secondMedication);
+        $this->getJson(route('clinical-history.medications', ['q' => 'M']))
+            ->assertUnprocessable();
         $this->from($tab)->post($store, $recipeInput)->assertRedirect($tab)->assertSessionHasErrors('items.0.quantity');
         $this->assertDatabaseHas('medications', ['id' => $medication, 'stock' => 5]);
         $this->assertDatabaseCount('prescriptions', 0);

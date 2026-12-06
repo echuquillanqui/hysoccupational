@@ -2,7 +2,7 @@
     <section class="card border-0 shadow-sm mb-3">
         <div class="card-body">
             <h2 class="h6 mb-3">Nueva receta</h2>
-            @if ($medications->isEmpty())
+            @if (!$hasMedications)
                 <p class="alert alert-warning mb-0">Esta sede no tiene medicamentos activos en Logística.</p>
             @else
                 @php
@@ -13,16 +13,38 @@
                     x-data="{
                         catalog: {{ \Illuminate\Support\Js::from($medications) }},
                         rows: {{ \Illuminate\Support\Js::from($rows) }},
+                        query: '',
+                        results: [],
+                        loading: false,
+                        failed: false,
+                        endpoint: @js(route('clinical-history.medications', [], false)),
                         selected(row) { return this.catalog.find(item => String(item.id) === String(row.medication_id)); },
                         alreadySelected(id) {
                             return this.rows.some(row => String(row.medication_id) === String(id));
                         },
-                        add(event) {
-                            const id = event.target.value;
-                            if (id && this.rows.length < 100 && !this.alreadySelected(id)) {
-                                this.rows.push({ medication_id: id, quantity: 1, posology: '' });
+                        async lookup() {
+                            const term = this.query.trim();
+                            this.results = [];
+                            this.failed = false;
+                            if (term.length < 2) { this.loading = false; return; }
+                            this.loading = true;
+                            try {
+                                const response = await fetch(this.endpoint + '?' + new URLSearchParams({ q: term }), { headers: { Accept: 'application/json' } });
+                                if (!response.ok) throw new Error('Búsqueda no disponible');
+                                const matches = await response.json();
+                                if (this.query.trim() === term) this.results = matches.filter(item => !this.alreadySelected(item.id));
+                            } catch {
+                                if (this.query.trim() === term) this.failed = true;
+                            } finally {
+                                if (this.query.trim() === term) this.loading = false;
                             }
-                            event.target.value = '';
+                        },
+                        add(item) {
+                            if (!item || this.rows.length >= 100 || this.alreadySelected(item.id)) return;
+                            if (!this.catalog.some(existing => String(existing.id) === String(item.id))) this.catalog.push(item);
+                            this.rows.push({ medication_id: item.id, quantity: 1, posology: '' });
+                            this.query = '';
+                            this.results = [];
                         },
                         stockProblem(row) {
                             const item = this.selected(row);
@@ -43,16 +65,24 @@
                     </div>
                     <div class="row g-3 border-top py-3 small">
                         <div class="col-lg-4">
-                            <label class="form-label fw-semibold mb-1" for="prescription-medication">Seleccionar medicamento</label>
-                            <select class="form-select form-select-sm" id="prescription-medication" :disabled="rows.length >= 100" @change="add($event)">
-                                <option value="">Elige un medicamento</option>
-                                @foreach ($medications as $medication)
-                                    <option value="{{ $medication->id }}" @disabled(!$medication->stock)
-                                        :disabled="{{ $medication->stock ? 'false' : 'true' }} || alreadySelected({{ $medication->id }})">
-                                        {{ $medication->description }} · {{ $medication->presentation }} · {{ $medication->stock ? 'Stock: '.$medication->stock : 'Agotado' }}
-                                    </option>
-                                @endforeach
-                            </select>
+                            <label class="form-label fw-semibold mb-1" for="prescription-medication">Buscar medicamento</label>
+                            <div class="position-relative">
+                                <input class="form-control form-control-sm" id="prescription-medication" type="search" autocomplete="off"
+                                    placeholder="Código, nombre o presentación" x-model="query" :disabled="rows.length >= 100"
+                                    @input.debounce.250ms="lookup()" @keydown.escape="results = []">
+                                <div class="list-group position-absolute start-0 end-0 shadow-sm mt-1" style="z-index: 20; max-height: 18rem; overflow-y: auto"
+                                    x-show="query.trim().length >= 2 && (loading || failed || results.length)" x-cloak>
+                                    <div class="list-group-item text-body-secondary" x-show="loading">Buscando…</div>
+                                    <div class="list-group-item text-danger" x-show="failed">No se pudo realizar la búsqueda.</div>
+                                    <template x-for="item in results" :key="item.id">
+                                        <button class="list-group-item list-group-item-action" type="button" @click="add(item)" :disabled="Number(item.stock) === 0">
+                                            <span class="d-block fw-semibold" x-text="item.description"></span>
+                                            <small class="text-body-secondary" x-text="item.code + ' · ' + (item.presentation || 'Sin presentación') + ' · ' + (Number(item.stock) ? 'Stock: ' + item.stock : 'Agotado')"></small>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
+                            <div class="form-text">Escribe al menos 2 caracteres. Se muestran hasta 20 coincidencias.</div>
                         </div>
                         <div class="col-lg-8">
                             <h3 class="small fw-semibold mb-2">Medicamentos de la receta</h3>

@@ -38,6 +38,9 @@ Route::get('atenciones/medicina', [ClinicalHistoryController::class, 'queue'])
 Route::get('atenciones/medicina/cie10', [ClinicalHistoryController::class, 'searchCie10'])
     ->middleware(['auth', RequirePermission::class.':clinical-history.view', RequirePermission::class.':clinical-history.edit'])
     ->name('clinical-history.cie10');
+Route::get('atenciones/medicina/medicamentos', [ClinicalHistoryController::class, 'searchMedications'])
+    ->middleware(['auth', RequirePermission::class.':clinical-history.view', RequirePermission::class.':clinical-history.edit'])
+    ->name('clinical-history.medications');
 
 Route::middleware(['auth', RequirePermission::class.':clinical-history.view'])
     ->prefix('atenciones/ordenes/{order}/historia')->where(['order' => '[0-9]+', 'entry' => '[0-9]+'])
