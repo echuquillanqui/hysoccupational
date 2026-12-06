@@ -16,7 +16,7 @@ class PharmacyController extends Controller
         $site = WorkSite::current($request);
         $data = $request->validate(['status' => 'nullable|in:pending,dispensed']);
         $status = $data['status'] ?? 'pending';
-        $dates = DateRange::fromRequest($request);
+        $dates = DateRange::fromRequest($request, 'date');
         $recipes = null;
         $items = collect();
         $movements = collect();

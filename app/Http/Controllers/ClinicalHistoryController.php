@@ -39,7 +39,7 @@ class ClinicalHistoryController extends Controller
         ]);
         $site = WorkSite::current($request);
         $status = $data['status'] ?? 'pending';
-        $dates = DateRange::fromRequest($request);
+        $dates = DateRange::fromRequest($request, 'date');
         $search = $data['q'] ?? '';
         $orders = null;
         if ($site) {

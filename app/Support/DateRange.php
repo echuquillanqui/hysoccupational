@@ -20,17 +20,29 @@ class DateRange
         public readonly ?CarbonImmutable $to,
     ) {}
 
-    public static function fromRequest(Request $request): self
+    public static function fromRequest(Request $request, string $defaultPeriod = 'all'): self
     {
-        $data = validator($request->query(), [
+        if (!array_key_exists($defaultPeriod, self::PERIODS)) {
+            throw new \InvalidArgumentException('Periodo predeterminado no válido.');
+        }
+
+        $today = CarbonImmutable::today('America/Lima');
+        $query = $request->query();
+        if (!isset($query['period'])) {
+            $query['period'] = $defaultPeriod;
+            if ($defaultPeriod === 'date') {
+                $query['date'] = $today->toDateString();
+            }
+        }
+
+        $data = validator($query, [
             'period' => ['nullable', Rule::in(array_keys(self::PERIODS))],
             'date' => ['exclude_unless:period,date', 'required', 'date_format:Y-m-d'],
             'from' => ['exclude_unless:period,custom', 'required', 'date_format:Y-m-d'],
             'to' => ['exclude_unless:period,custom', 'required', 'date_format:Y-m-d', 'after_or_equal:from'],
         ], ['to.after_or_equal' => 'La fecha final debe ser igual o posterior a la inicial.'],
             ['date' => 'fecha', 'from' => 'fecha inicial', 'to' => 'fecha final'])->validate();
-        $period = $data['period'] ?? 'all';
-        $today = CarbonImmutable::today('America/Lima');
+        $period = $data['period'];
         [$from, $to] = match ($period) {
             'date' => [$day = CarbonImmutable::parse($data['date'], 'America/Lima'), $day],
             'week' => [$today->startOfWeek(), $today->endOfWeek()],
