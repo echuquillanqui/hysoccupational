@@ -27,9 +27,10 @@
             const item = await response.json();
             const select = this.$refs.select;
             if (!Array.from(select.options).some(option => option.value === item.name)) {
-                select.add(new Option(item.name, item.name));
+                select.add(new Option(item.name, item.name, true, true));
             }
             select.value = item.name;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
             select.dispatchEvent(new CustomEvent('catalog:updated', { bubbles: true }));
             this.open = false;
             this.draft = '';
