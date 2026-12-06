@@ -127,6 +127,9 @@ class AttentionOrderTest extends TestCase
             ->assertRedirect(route('attention-orders.index'));
         $this->getJson(route('authorizations.conversations'))->assertOk()->assertJsonCount(0, 'conversations');
         $this->assertSoftDeleted('attention_orders', ['id' => 1, 'deleted_by' => $admin->id]);
+        $this->get(route('authorizations.index'))->assertOk()->assertSee('Orden anulada')
+            ->assertSee('La orden fue registrada por duplicado y debe anularse.')
+            ->assertSee('Autorizó:')->assertSee($supervisor->name)->assertSee('Ejecutó:');
         $this->get(route('attention-orders.show', 1))->assertNotFound();
         $this->travelTo(Carbon::parse('2026-12-01 23:59', 'America/Lima'));
         $replacement = array_replace($data, ['affiliation' => 'kolpa']);

@@ -17,14 +17,15 @@
         <div class="configuration-directory-header"><h2 class="h5 mb-0">{{ $canApprove ? 'Solicitudes de la sede' : 'Mis solicitudes' }}</h2><span class="configuration-count">{{ $requests->total() }}</span></div>
         <div class="table-responsive">
             <table class="table align-middle mb-0">
-                <thead><tr><th>Solicitud</th><th>Acción</th><th>Solicitante</th><th>Motivo</th><th>Estado</th><th>Opciones</th></tr></thead>
+                <thead><tr><th>Solicitud</th><th>Acción</th><th>Solicitante</th><th>Motivo</th><th>Estado del proceso</th><th>Autorización y ejecución</th><th>Opciones</th></tr></thead>
                 <tbody>
                 @forelse ($requests as $authorization)
                     @php
                         $reference = $authorization->type === \App\Models\ActionAuthorization::ORDER_CANCEL
                             ? sprintf('OA-%06d', $authorization->attention_order_id)
                             : sprintf('RM-%06d', $authorization->prescription_id);
-                        $labels = ['pending' => ['Pendiente','warning'], 'approved' => ['Código emitido','info'], 'executed' => ['Ejecutada','success'], 'rejected' => ['Rechazada','danger'], 'expired' => ['Vencida','secondary']];
+                        $executedLabel = $authorization->type === \App\Models\ActionAuthorization::ORDER_CANCEL ? 'Orden anulada' : 'Entrega revertida';
+                        $labels = ['pending' => ['Pendiente de aprobación','warning'], 'approved' => ['Código emitido','info'], 'executed' => [$executedLabel,'success'], 'rejected' => ['Solicitud rechazada','danger'], 'expired' => ['Código vencido','secondary']];
                         [$statusLabel, $statusColor] = $labels[$authorization->status] ?? [$authorization->status, 'secondary'];
                     @endphp
                     <tr>
@@ -33,7 +34,24 @@
                         <td>{{ $authorization->requester->name }}</td>
                         <td class="text-break" style="min-width:16rem">{{ $authorization->reason }}</td>
                         <td><span class="badge text-bg-{{ $statusColor }}">{{ $statusLabel }}</span>
-                            @if ($authorization->approver)<small class="d-block">Por {{ $authorization->approver->name }}</small>@endif</td>
+                            @if ($authorization->status === 'executed' && $authorization->executed_at)
+                                <small class="d-block mt-1">{{ $authorization->executed_at->setTimezone('America/Lima')->format('d/m/Y H:i') }}</small>
+                            @endif
+                        </td>
+                        <td style="min-width:14rem">
+                            @if ($authorization->approver)
+                                <span class="d-block"><strong>Autorizó:</strong> {{ $authorization->approver->name }}</span>
+                                @if ($authorization->approved_at)<small class="text-body-secondary">{{ $authorization->approved_at->setTimezone('America/Lima')->format('d/m/Y H:i') }}</small>@endif
+                            @else
+                                <span class="text-body-secondary">Sin autorización</span>
+                            @endif
+                            @if ($authorization->executor)
+                                <span class="d-block mt-1"><strong>Ejecutó:</strong> {{ $authorization->executor->name }}</span>
+                            @endif
+                            @if ($authorization->rejection_reason)
+                                <small class="d-block text-danger mt-1"><strong>Rechazo:</strong> {{ $authorization->rejection_reason }}</small>
+                            @endif
+                        </td>
                         <td style="min-width:16rem">
                             @if ($canApprove && $authorization->status === 'pending' && $authorization->requested_by !== auth()->id())
                                 <form method="POST" action="{{ route('authorizations.approve', $authorization) }}" class="d-inline">@csrf
@@ -51,12 +69,11 @@
                                 </form>
                             @else
                                 <span class="text-body-secondary">—</span>
-                                @if ($authorization->rejection_reason)<small class="d-block text-danger">{{ $authorization->rejection_reason }}</small>@endif
                             @endif
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="configuration-empty">No hay solicitudes registradas.</td></tr>
+                    <tr><td colspan="7" class="configuration-empty">No hay solicitudes registradas.</td></tr>
                 @endforelse
                 </tbody>
             </table>

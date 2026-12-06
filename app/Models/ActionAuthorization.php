@@ -23,5 +23,6 @@ class ActionAuthorization extends Model
 
     public function requester() { return $this->belongsTo(User::class, 'requested_by'); }
     public function approver() { return $this->belongsTo(User::class, 'approved_by'); }
+    public function executor() { return $this->belongsTo(User::class, 'executed_by'); }
     public function messages() { return $this->hasMany(ActionAuthorizationMessage::class); }
 }
