@@ -47,7 +47,7 @@ class SupportManagementController extends Controller
     {
         abort_unless($request->user()->is_system_admin || (int) $ticket->created_by === (int) $request->user()->id, 403);
         $data = $request->validate(['message' => ['required', 'string', 'max:5000']]);
-        abort_if(in_array($ticket->status, ['closed', 'cancelled'], true), 409, 'El ticket está cerrado.');
+        abort_if(in_array($ticket->status, ['resolved', 'closed', 'cancelled'], true), 409, 'El ticket está finalizado.');
         SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'message' => trim($data['message'])]);
 
         return back()->with('status', 'Respuesta registrada.');
@@ -176,6 +176,9 @@ class SupportManagementController extends Controller
     public function updateTicket(Request $request, SupportTicket $ticket)
     {
         $this->authorizeAdmin($request);
+        if ($ticket->status === 'resolved') {
+            throw ValidationException::withMessages(['status' => 'El ticket ya fue resuelto y su estado no puede modificarse.']);
+        }
         $data = $request->validate(['status' => ['required', Rule::in(['open', 'in_progress', 'waiting', 'resolved', 'closed', 'cancelled'])]]);
         $ticket->update($data + ['resolved_at' => in_array($data['status'], ['resolved', 'closed'], true) ? now() : null]);
 

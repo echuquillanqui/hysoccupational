@@ -44,6 +44,10 @@ class SupportManagementTest extends TestCase
         ])->assertRedirect(route('support.index', ['tab' => 'tickets', 'ticket' => 1]));
         $this->assertDatabaseHas('support_tickets', ['company_id' => $company->id, 'support_subscription_id' => $subscription->id, 'status' => 'open']);
         $this->assertDatabaseHas('support_ticket_messages', ['support_ticket_id' => 1, 'user_id' => $admin->id]);
+        $ticket = SupportTicket::sole();
+        $this->patch(route('support.tickets.update', $ticket), ['status' => 'resolved'])->assertRedirect();
+        $this->patch(route('support.tickets.update', $ticket), ['status' => 'open'])->assertSessionHasErrors('status');
+        $this->assertDatabaseHas('support_tickets', ['id' => $ticket->id, 'status' => 'resolved']);
     }
 
     public function test_user_requests_support_for_the_active_company_and_follows_the_conversation(): void
