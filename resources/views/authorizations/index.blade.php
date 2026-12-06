@@ -70,6 +70,11 @@
                             @else
                                 <span class="text-body-secondary">—</span>
                             @endif
+                            <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-bs-toggle="modal"
+                                data-bs-target="#authorization-chat-history-{{ $authorization->id }}">
+                                <i class="fa-solid fa-clock-rotate-left me-1" aria-hidden="true"></i>Historial del chat
+                                <span class="badge text-bg-secondary ms-1">{{ $authorization->messages->count() }}</span>
+                            </button>
                         </td>
                     </tr>
                 @empty
@@ -79,6 +84,9 @@
             </table>
         </div>
     </section>
+    @foreach ($requests as $authorization)
+        @include('authorizations.chat-history-modal', ['authorization' => $authorization])
+    @endforeach
     {{ $requests->links('pagination::bootstrap-5') }}
 </div>
 @endsection

@@ -92,7 +92,9 @@ class ActionAuthorizationController extends Controller
         abort_unless($site, 403);
         $this->expireCodes();
         $canApprove = $request->user()->hasPermission('authorizations.approve');
-        $query = ActionAuthorization::with(['requester:id,name', 'approver:id,name', 'executor:id,name'])
+        $query = ActionAuthorization::with([
+            'requester:id,name', 'approver:id,name', 'executor:id,name', 'messages.author:id,name',
+        ])
             ->where('site_id', $site->id)->latest('id');
         if (!$canApprove) {
             $query->where('requested_by', $request->user()->id);

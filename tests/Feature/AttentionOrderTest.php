@@ -129,7 +129,9 @@ class AttentionOrderTest extends TestCase
         $this->assertSoftDeleted('attention_orders', ['id' => 1, 'deleted_by' => $admin->id]);
         $this->get(route('authorizations.index'))->assertOk()->assertSee('Orden anulada')
             ->assertSee('La orden fue registrada por duplicado y debe anularse.')
-            ->assertSee('Autorizó:')->assertSee($supervisor->name)->assertSee('Ejecutó:');
+            ->assertSee('Autorizó:')->assertSee($supervisor->name)->assertSee('Ejecutó:')
+            ->assertSee('Historial del chat')->assertSee('Supervisor, confirma por favor la anulación solicitada.')
+            ->assertSee('Solicitud revisada; procederé a generar el código.');
         $this->get(route('attention-orders.show', 1))->assertNotFound();
         $this->travelTo(Carbon::parse('2026-12-01 23:59', 'America/Lima'));
         $replacement = array_replace($data, ['affiliation' => 'kolpa']);
