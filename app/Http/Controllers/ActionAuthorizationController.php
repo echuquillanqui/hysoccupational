@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActionAuthorization;
+use App\Models\ActionAuthorizationMessage;
 use App\Support\WorkSite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +11,51 @@ use Illuminate\Support\Facades\Hash;
 
 class ActionAuthorizationController extends Controller
 {
+    public function messages(Request $request, ActionAuthorization $authorization)
+    {
+        $this->authorizeChat($request, $authorization);
+        $this->expireCodes();
+        $markRead = $request->boolean('read');
+        if ($markRead) {
+            ActionAuthorizationMessage::where('action_authorization_id', $authorization->id)
+                ->where('user_id', '<>', $request->user()->id)->whereNull('read_at')
+                ->update(['read_at' => now(), 'read_by' => $request->user()->id, 'updated_at' => now()]);
+        }
+        $authorization->refresh();
+        $messages = ActionAuthorizationMessage::with('author:id,name')
+            ->where('action_authorization_id', $authorization->id)->latest('id')->limit(100)->get()->reverse()->values()
+            ->map(fn (ActionAuthorizationMessage $message) => [
+                'id' => $message->id,
+                'author' => $message->author->name,
+                'mine' => (int) $message->user_id === (int) $request->user()->id,
+                'message' => $message->message,
+                'time' => $message->created_at->setTimezone('America/Lima')->format('d/m/Y H:i'),
+                'read' => $message->read_at !== null,
+            ]);
+        $unread = ActionAuthorizationMessage::where('action_authorization_id', $authorization->id)
+            ->where('user_id', '<>', $request->user()->id)->whereNull('read_at')->count();
+
+        return response()->json([
+            'messages' => $messages, 'unread' => $unread,
+            'can_send' => in_array($authorization->status, ['pending', 'approved'], true),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function sendMessage(Request $request, ActionAuthorization $authorization)
+    {
+        $this->authorizeChat($request, $authorization);
+        $data = $request->validate(['message' => ['required', 'string', 'max:1000']]);
+        $authorization->refresh();
+        abort_unless(in_array($authorization->status, ['pending', 'approved'], true), 409, 'La conversación está cerrada.');
+        ActionAuthorizationMessage::create([
+            'action_authorization_id' => $authorization->id,
+            'user_id' => $request->user()->id,
+            'message' => trim($data['message']),
+        ]);
+
+        return response()->json(['saved' => true], 201);
+    }
+
     public function index(Request $request)
     {
         $site = WorkSite::current($request);
@@ -200,6 +246,14 @@ class ActionAuthorizationController extends Controller
     private function activeRequest(string $type, string $column, int $id)
     {
         return ActionAuthorization::where('type', $type)->where($column, $id)->whereIn('status', ['pending', 'approved']);
+    }
+
+    private function authorizeChat(Request $request, ActionAuthorization $authorization): void
+    {
+        $site = WorkSite::current($request);
+        abort_unless($site && (int) $authorization->site_id === (int) $site->id, 404);
+        abort_unless((int) $authorization->requested_by === (int) $request->user()->id
+            || $request->user()->hasAnyPermission('authorizations.view', 'authorizations.approve'), 403);
     }
 
     private function expireCodes(): void

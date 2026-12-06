@@ -87,6 +87,8 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware('auth')->prefix('autorizaciones')->name('authorizations.')->group(function () {
     Route::get('/', [ActionAuthorizationController::class, 'index'])->name('index');
+    Route::get('{authorization}/mensajes', [ActionAuthorizationController::class, 'messages'])->name('messages.index');
+    Route::post('{authorization}/mensajes', [ActionAuthorizationController::class, 'sendMessage'])->name('messages.store');
     Route::post('{authorization}/aprobar', [ActionAuthorizationController::class, 'approve'])
         ->middleware(RequirePermission::class.':authorizations.approve')->name('approve');
     Route::post('{authorization}/rechazar', [ActionAuthorizationController::class, 'reject'])

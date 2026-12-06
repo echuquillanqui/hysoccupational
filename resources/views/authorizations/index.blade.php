@@ -53,6 +53,7 @@
                                 <span class="text-body-secondary">—</span>
                                 @if ($authorization->rejection_reason)<small class="d-block text-danger">{{ $authorization->rejection_reason }}</small>@endif
                             @endif
+                            @include('authorizations.chat', ['authorization' => $authorization])
                         </td>
                     </tr>
                 @empty

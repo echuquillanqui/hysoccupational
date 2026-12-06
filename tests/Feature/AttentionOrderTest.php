@@ -104,10 +104,18 @@ class AttentionOrderTest extends TestCase
             'reason' => 'La orden fue registrada por duplicado y debe anularse.',
         ])->assertRedirect();
         $authorization = ActionAuthorization::sole();
+        $this->postJson(route('authorizations.messages.store', $authorization), [
+            'message' => 'Supervisor, confirma por favor la anulación solicitada.',
+        ])->assertCreated();
         $supervisor = User::factory()->create(['role_id' => Role::create([
             'name' => 'Supervisor', 'permissions' => ['authorizations.view', 'authorizations.approve'],
         ])->id]);
         $supervisor->sites()->attach($site);
+        $this->actingAs($supervisor)->getJson(route('authorizations.messages.index', [$authorization, 'read' => 1]))
+            ->assertOk()->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.read', true);
+        $this->postJson(route('authorizations.messages.store', $authorization), [
+            'message' => 'Solicitud revisada; procederé a generar el código.',
+        ])->assertCreated();
         $response = $this->actingAs($supervisor)->post(route('authorizations.approve', $authorization));
         $response->assertRedirect()->assertSessionHas('authorization_code');
         $code = session('authorization_code');
