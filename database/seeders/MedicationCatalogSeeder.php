@@ -9,56 +9,56 @@ use RuntimeException;
 class MedicationCatalogSeeder extends Seeder
 {
     private const CATALOG = [
-        ['Paracetamol', 'Tableta'],
-        ['Paracetamol', 'Suspensión oral'],
-        ['Ibuprofeno', 'Tableta'],
-        ['Ibuprofeno', 'Suspensión oral'],
-        ['Naproxeno', 'Tableta'],
-        ['Diclofenaco', 'Gel tópico'],
-        ['Diclofenaco', 'Tableta'],
-        ['Ketoprofeno', 'Gel tópico'],
-        ['Ácido acetilsalicílico', 'Tableta'],
-        ['Metamizol', 'Tableta'],
-        ['Loratadina', 'Tableta'],
-        ['Loratadina', 'Jarabe'],
-        ['Cetirizina', 'Tableta'],
-        ['Cetirizina', 'Solución oral'],
-        ['Clorfenamina', 'Tableta'],
-        ['Fexofenadina', 'Tableta'],
-        ['Hidrocortisona', 'Crema tópica'],
-        ['Clotrimazol', 'Crema tópica'],
-        ['Miconazol', 'Crema tópica'],
-        ['Terbinafina', 'Crema tópica'],
-        ['Ketoconazol', 'Champú'],
-        ['Povidona yodada', 'Solución tópica'],
-        ['Clorhexidina', 'Solución tópica'],
-        ['Óxido de zinc', 'Crema tópica'],
-        ['Calamina', 'Loción tópica'],
-        ['Omeprazol', 'Cápsula'],
-        ['Pantoprazol', 'Tableta'],
-        ['Famotidina', 'Tableta'],
-        ['Simeticona', 'Gotas orales'],
-        ['Simeticona', 'Tableta masticable'],
-        ['Sales de rehidratación oral', 'Sobre'],
-        ['Lactulosa', 'Solución oral'],
-        ['Macrogol', 'Sobre'],
-        ['Bisacodilo', 'Tableta'],
-        ['Loperamida', 'Cápsula'],
-        ['Butilbromuro de hioscina', 'Tableta'],
-        ['Dimenhidrinato', 'Tableta'],
-        ['Ondansetrón', 'Tableta'],
-        ['Salbutamol', 'Inhalador'],
-        ['Budesonida', 'Inhalador'],
-        ['Bromuro de ipratropio', 'Inhalador'],
-        ['Cloruro de sodio', 'Solución nasal'],
-        ['Carboximetilcelulosa', 'Solución oftálmica'],
-        ['Hipromelosa', 'Solución oftálmica'],
-        ['Ácido fólico', 'Tableta'],
-        ['Sulfato ferroso', 'Tableta'],
-        ['Ácido ascórbico', 'Tableta'],
-        ['Colecalciferol', 'Cápsula'],
-        ['Carbonato de calcio', 'Tableta'],
-        ['Cianocobalamina', 'Tableta'],
+        ['Paracetamol', '500 mg', 'Tableta'],
+        ['Paracetamol', '1 g', 'Tableta', 'Suspensión oral'],
+        ['Ibuprofeno', '400 mg', 'Tableta'],
+        ['Ibuprofeno', '100 mg/5 mL', 'Suspensión oral'],
+        ['Naproxeno', '550 mg', 'Tableta'],
+        ['Diclofenaco', '1%', 'Gel tópico'],
+        ['Diclofenaco', '50 mg', 'Tableta'],
+        ['Ketoprofeno', '2.5%', 'Gel tópico'],
+        ['Ácido acetilsalicílico', '100 mg', 'Tableta'],
+        ['Metamizol', '500 mg', 'Tableta'],
+        ['Loratadina', '10 mg', 'Tableta'],
+        ['Loratadina', '5 mg/5 mL', 'Jarabe'],
+        ['Cetirizina', '10 mg', 'Tableta'],
+        ['Cetirizina', '5 mg/5 mL', 'Solución oral'],
+        ['Clorfenamina', '4 mg', 'Tableta'],
+        ['Fexofenadina', '120 mg', 'Tableta'],
+        ['Hidrocortisona', '1%', 'Crema tópica'],
+        ['Clotrimazol', '1%', 'Crema tópica'],
+        ['Miconazol', '2%', 'Crema tópica'],
+        ['Terbinafina', '1%', 'Crema tópica'],
+        ['Ketoconazol', '2%', 'Champú'],
+        ['Povidona yodada', '10%', 'Solución tópica'],
+        ['Clorhexidina', '2%', 'Solución tópica'],
+        ['Óxido de zinc', '20%', 'Crema tópica'],
+        ['Calamina', '8%', 'Loción tópica'],
+        ['Omeprazol', '20 mg', 'Cápsula'],
+        ['Pantoprazol', '40 mg', 'Tableta'],
+        ['Famotidina', '20 mg', 'Tableta'],
+        ['Simeticona', '100 mg/mL', 'Gotas orales'],
+        ['Simeticona', '80 mg', 'Tableta masticable'],
+        ['Sales de rehidratación oral', '20.5 g', 'Sobre'],
+        ['Lactulosa', '3.33 g/5 mL', 'Solución oral'],
+        ['Macrogol', '17 g', 'Sobre'],
+        ['Bisacodilo', '5 mg', 'Tableta'],
+        ['Loperamida', '2 mg', 'Cápsula'],
+        ['Butilbromuro de hioscina', '10 mg', 'Tableta'],
+        ['Dimenhidrinato', '50 mg', 'Tableta'],
+        ['Ondansetrón', '8 mg', 'Tableta'],
+        ['Salbutamol', '100 mcg/dosis', 'Inhalador'],
+        ['Budesonida', '200 mcg/dosis', 'Inhalador'],
+        ['Bromuro de ipratropio', '20 mcg/dosis', 'Inhalador'],
+        ['Cloruro de sodio', '0.9%', 'Solución nasal'],
+        ['Carboximetilcelulosa', '0.5%', 'Solución oftálmica'],
+        ['Hipromelosa', '0.3%', 'Solución oftálmica'],
+        ['Ácido fólico', '1 mg', 'Tableta'],
+        ['Sulfato ferroso', '300 mg', 'Tableta'],
+        ['Ácido ascórbico', '500 mg', 'Tableta'],
+        ['Colecalciferol', '1000 UI', 'Cápsula'],
+        ['Carbonato de calcio', '500 mg', 'Tableta'],
+        ['Cianocobalamina', '1 mg', 'Tableta'],
     ];
 
     public function run(): void
@@ -76,13 +76,16 @@ class MedicationCatalogSeeder extends Seeder
             DB::transaction(function () use ($currentSiteId) {
                 DB::table('sites')->where('id', $currentSiteId)->lockForUpdate()->first();
                 $timestamp = now();
-                foreach (self::CATALOG as [$description, $presentation]) {
+                foreach (self::CATALOG as $index => $entry) {
+                    [$name, $concentration, $presentation] = $entry;
+                    $description = "$name $concentration";
+                    $legacyPresentation = $entry[3] ?? $presentation;
                     $code = 'MED-DEMO-'.strtoupper(substr(hash('sha256', "$currentSiteId|$description|$presentation"), 0, 20));
-                    $index = array_search([$description, $presentation], self::CATALOG, true);
-                    $inventory = $this->inventoryFor((int) $index);
+                    $inventory = $this->inventoryFor($index);
                     $existing = DB::table('medications')->where('site_id', $currentSiteId)
                         ->where(fn ($match) => $match->where('code', $code)
-                            ->orWhere(fn ($name) => $name->where('description', $description)->where('presentation', $presentation)))
+                            ->orWhere(fn ($current) => $current->where('description', $description)->where('presentation', $presentation))
+                            ->orWhere(fn ($legacy) => $legacy->where('description', $name)->where('presentation', $legacyPresentation)))
                         ->first();
                     $values = [
                         'site_id' => $currentSiteId, 'code' => $code, 'description' => $description, 'presentation' => $presentation,

@@ -19,6 +19,11 @@ class DemoDataSeederTest extends TestCase
         $site = $company->sites()->create(['name' => 'Sede de prueba']);
         $user = User::factory()->create(['is_system_admin' => true]);
         $user->sites()->attach($site);
+        $legacyMedication = DB::table('medications')->insertGetId([
+            'site_id' => $site->id, 'code' => 'MED-LEGACY', 'description' => 'Paracetamol', 'presentation' => 'Tableta',
+            'minimum_stock' => 0, 'stock' => 0, 'unit_cost' => null, 'active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         $this->seed(DemoDataSeeder::class);
         $this->seed(DemoDataSeeder::class);
@@ -32,5 +37,9 @@ class DemoDataSeederTest extends TestCase
         $this->assertSame(50, DB::table('medications')->where('minimum_stock', '>', 0)->count());
         $this->assertSame(50, DB::table('medications')->whereNotNull('unit_cost')->count());
         $this->assertSame(34, DB::table('patients')->where('patient_type', 'contractor')->count());
+        $this->assertDatabaseHas('medications', [
+            'id' => $legacyMedication, 'description' => 'Paracetamol 500 mg', 'presentation' => 'Tableta',
+        ]);
+        $this->assertDatabaseHas('medications', ['description' => 'Paracetamol 1 g', 'presentation' => 'Tableta']);
     }
 }
