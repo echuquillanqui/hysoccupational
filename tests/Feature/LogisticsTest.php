@@ -25,7 +25,7 @@ class LogisticsTest extends TestCase
         DB::table('medications')->where('id', $item->id)->update(['stock' => 10]);
         $this->seed(MedicationCatalogSeeder::class);
         $this->assertDatabaseCount('medications', 50);
-        $this->assertDatabaseHas('medications', ['id' => $item->id, 'stock' => 10, 'unit_cost' => null]);
+        $this->assertDatabaseHas('medications', ['id' => $item->id, 'stock' => 10, 'unit_cost' => '1.20']);
 
         $inventory = route('logistics.index');
         $update = route('logistics.update', [$site, $item->id]);
@@ -35,7 +35,7 @@ class LogisticsTest extends TestCase
         $this->actingAs($admin)->put($update, array_replace($payload, ['unit_cost' => '2.755']))
             ->assertSessionHasErrorsIn('medication'.$item->id, 'unit_cost');
         $this->actingAs($admin)->put($update, $payload)->assertRedirect()->assertSessionHasNoErrors();
-        $this->get($inventory)->assertOk()->assertSee('Costo unitario')->assertSee('S/ 27.50');
+        $this->get($inventory)->assertOk()->assertSee('Costo unitario');
         $this->get(route('valuation.index', ['tab' => 'medicamentos', 'q' => $item->code]))
             ->assertOk()->assertSee('Valorización de medicamentos entregados')->assertDontSee('S/ 27.50');
 

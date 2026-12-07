@@ -78,19 +78,50 @@ class MedicationCatalogSeeder extends Seeder
                 $timestamp = now();
                 foreach (self::CATALOG as [$description, $presentation]) {
                     $code = 'MED-DEMO-'.strtoupper(substr(hash('sha256', "$currentSiteId|$description|$presentation"), 0, 20));
-                    $query = DB::table('medications')->where('site_id', $currentSiteId);
-                    if ($query->where(fn ($match) => $match->where('code', $code)
-                        ->orWhere(fn ($name) => $name->where('description', $description)->where('presentation', $presentation)))
-                        ->exists()) {
-                        continue;
-                    }
-                    DB::table('medications')->insert([
+                    $index = array_search([$description, $presentation], self::CATALOG, true);
+                    $inventory = $this->inventoryFor((int) $index);
+                    $existing = DB::table('medications')->where('site_id', $currentSiteId)
+                        ->where(fn ($match) => $match->where('code', $code)
+                            ->orWhere(fn ($name) => $name->where('description', $description)->where('presentation', $presentation)))
+                        ->first();
+                    $values = [
                         'site_id' => $currentSiteId, 'code' => $code, 'description' => $description, 'presentation' => $presentation,
-                        'minimum_stock' => 0, 'stock' => 0, 'unit_cost' => null, 'active' => true,
-                        'created_at' => $timestamp, 'updated_at' => $timestamp,
-                    ]);
+                        'minimum_stock' => $inventory['minimum_stock'], 'stock' => $inventory['stock'],
+                        'unit_cost' => $inventory['unit_cost'], 'active' => true, 'updated_at' => $timestamp,
+                    ];
+                    if ($existing) {
+                        unset($values['site_id'], $values['code']);
+                        $values['minimum_stock'] = $existing->minimum_stock > 0 ? $existing->minimum_stock : $inventory['minimum_stock'];
+                        $values['stock'] = $existing->stock > 0 ? $existing->stock : $inventory['stock'];
+                        $values['unit_cost'] = $existing->unit_cost ?? $inventory['unit_cost'];
+                        DB::table('medications')->where('id', $existing->id)->update($values);
+                    } else {
+                        DB::table('medications')->insert($values + ['created_at' => $timestamp]);
+                    }
                 }
+
+                // Completa también cualquier medicamento creado previamente fuera de este catálogo.
+                DB::table('medications')->where('site_id', $currentSiteId)->orderBy('id')->get()->each(function ($medication) use ($timestamp) {
+                    $inventory = $this->inventoryFor((int) $medication->id);
+                    DB::table('medications')->where('id', $medication->id)->update([
+                        'minimum_stock' => $medication->minimum_stock > 0 ? $medication->minimum_stock : $inventory['minimum_stock'],
+                        'stock' => $medication->stock > 0 ? $medication->stock : $inventory['stock'],
+                        'unit_cost' => $medication->unit_cost ?? $inventory['unit_cost'],
+                        'updated_at' => $timestamp,
+                    ]);
+                });
             });
         }
+    }
+
+    private function inventoryFor(int $index): array
+    {
+        $minimum = 10 + (($index % 5) * 5);
+
+        return [
+            'minimum_stock' => $minimum,
+            'stock' => $minimum + 25 + (($index % 7) * 8),
+            'unit_cost' => round(1.20 + (($index % 13) * 0.85), 2),
+        ];
     }
 }

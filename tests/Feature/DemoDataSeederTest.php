@@ -1,0 +1,36 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class DemoDataSeederTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_it_creates_repeatable_demo_patients_labor_catalogs_and_inventory(): void
+    {
+        $company = Company::create(['ruc' => '20123456789', 'legal_name' => 'Empresa de prueba']);
+        $site = $company->sites()->create(['name' => 'Sede de prueba']);
+        $user = User::factory()->create(['is_system_admin' => true]);
+        $user->sites()->attach($site);
+
+        $this->seed(DemoDataSeeder::class);
+        $this->seed(DemoDataSeeder::class);
+
+        $this->assertDatabaseCount('patients', 50);
+        $this->assertDatabaseCount('contractors', 15);
+        $this->assertDatabaseCount('job_positions', 15);
+        $this->assertDatabaseCount('work_areas', 10);
+        $this->assertDatabaseCount('medications', 50);
+        $this->assertSame(50, DB::table('medications')->where('stock', '>', 0)->count());
+        $this->assertSame(50, DB::table('medications')->where('minimum_stock', '>', 0)->count());
+        $this->assertSame(50, DB::table('medications')->whereNotNull('unit_cost')->count());
+        $this->assertSame(34, DB::table('patients')->where('patient_type', 'contractor')->count());
+    }
+}
