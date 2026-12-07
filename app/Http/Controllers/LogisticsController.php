@@ -22,6 +22,7 @@ class LogisticsController extends Controller
 {
     public function index(Request $request)
     {
+        $search = trim($request->validate(['q' => ['nullable', 'string', 'max:180']])['q'] ?? '');
         $sites = $this->sites($request)->with('company')->orderBy('name')->get();
         $site = $request->filled('site') ? $sites->firstWhere('id', $request->integer('site')) : $sites->first();
         abort_if($request->filled('site') && !$site, 403);
@@ -40,6 +41,9 @@ class LogisticsController extends Controller
         if ($site) {
             if (!$newRequest) {
                 $query = $tab === 'solicitudes' ? $this->requests($site) : $this->reportQuery($site, $tab, $canValueStock);
+                if ($tab === 'inventario' && $search !== '') {
+                    $query->where('description', 'like', '%'.$search.'%');
+                }
                 if ($canValueStock) {
                     $inventoryValue = DB::table('medications')->where('site_id', $site->id)
                         ->selectRaw('SUM(unit_cost * stock) AS total, COUNT(CASE WHEN unit_cost IS NULL AND stock > 0 THEN 1 END) AS unpriced')
@@ -55,7 +59,7 @@ class LogisticsController extends Controller
             }
         }
 
-        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue'));
+        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue', 'search'));
     }
 
     public function saveMedication(Request $request, Site $site, ?int $medication = null)
@@ -185,6 +189,7 @@ class LogisticsController extends Controller
     public function export(Request $request, Site $site, string $format)
     {
         $this->authorizeSite($request, $site);
+        $search = trim($request->validate(['q' => ['nullable', 'string', 'max:180']])['q'] ?? '');
         $tab = $this->tab($request);
         $includeCosts = $tab === 'inventario' && $request->user()->hasPermission('logistics.valuation');
         $headers = match ($tab) {
@@ -195,7 +200,11 @@ class LogisticsController extends Controller
         if ($includeCosts) {
             $headers = [...$headers, 'Costo unitario (S/)', 'Valorización (S/)'];
         }
-        $query = $this->applyDates($this->reportQuery($site, $tab, $includeCosts), $tab, DateRange::fromRequest($request));
+        $query = $this->reportQuery($site, $tab, $includeCosts);
+        if ($tab === 'inventario' && $search !== '') {
+            $query->where('description', 'like', '%'.$search.'%');
+        }
+        $query = $this->applyDates($query, $tab, DateRange::fromRequest($request));
         $data = $query->cursor()->map(fn ($row) => match ($tab) {
             'movimientos' => [$row->occurred_on, $row->code, $row->description, ucfirst($row->type), $row->quantity, $row->stock_after, $row->reason, $row->responsible],
             'solicitudes' => [sprintf('SOL-%06d', $row->id), $row->created_at, $row->code, $row->description, $row->quantity, $row->responsible, $row->notes],

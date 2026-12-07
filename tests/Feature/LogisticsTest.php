@@ -16,6 +16,30 @@ class LogisticsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_inventory_can_be_filtered_by_medication_name(): void
+    {
+        $company = Company::create(['ruc' => '20123456789', 'legal_name' => 'Empresa']);
+        $site = $company->sites()->create(['name' => 'Principal']);
+        $admin = User::factory()->create(['is_system_admin' => true]);
+        foreach (['Paracetamol 500 mg', 'Paracetamol 1 g', 'Ibuprofeno 400 mg'] as $index => $description) {
+            DB::table('medications')->insert([
+                'site_id' => $site->id, 'code' => 'MED-00'.($index + 1), 'description' => $description,
+                'presentation' => 'Tableta', 'minimum_stock' => 5,
+            ]);
+        }
+
+        $response = $this->actingAs($admin)->get(route('logistics.index', [
+            'site' => $site->id, 'tab' => 'inventario', 'q' => 'Paracetamol',
+        ]));
+
+        $response->assertOk()->assertSee('value="Paracetamol"', false)
+            ->assertSee('Paracetamol 500 mg')->assertSee('Paracetamol 1 g')->assertDontSee('Ibuprofeno 400 mg')
+            ->assertViewHas('rows', fn ($rows) => $rows->total() === 2)
+            ->assertSee(route('logistics.export', [
+                'site' => $site, 'format' => 'xlsx', 'tab' => 'inventario', 'q' => 'Paracetamol',
+            ]));
+    }
+
     public function test_catalog_seeder_is_repeatable_and_cost_requires_valuation_permission(): void
     {
         $company = Company::create(['ruc' => '20123456789', 'legal_name' => 'Empresa']);

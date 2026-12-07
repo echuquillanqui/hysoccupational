@@ -42,7 +42,7 @@
             @if (!$newRequest && $actor->hasPermission('logistics.export'))
                 <div class="d-flex gap-2">
                     @foreach (['xlsx' => ['fa-file-excel', 'Excel'], 'pdf' => ['fa-file-pdf', 'PDF']] as $format => [$icon, $label])
-                        <a class="btn btn-outline-primary" href="{{ route('logistics.export', ['site' => $site, 'format' => $format, 'tab' => $tab] + $dates->parameters()) }}">
+                        <a class="btn btn-outline-primary" href="{{ route('logistics.export', ['site' => $site, 'format' => $format, 'tab' => $tab] + ($tab === 'inventario' && $search !== '' ? ['q' => $search] : []) + $dates->parameters()) }}">
                             <i class="fa-solid {{ $icon }} me-1" aria-hidden="true"></i>{{ $label }}
                         </a>
                     @endforeach
@@ -65,6 +65,10 @@
         @include('shared.date-filter', [
             'url' => route('logistics.index'), 'preserve' => ['site' => $site->id, 'tab' => $tab],
             'label' => $tab === 'movimientos' ? 'Fecha del movimiento' : 'Fecha de registro',
+            'searchField' => $tab === 'inventario' ? [
+                'label' => 'Nombre del medicamento', 'value' => $search, 'max' => 180,
+                'placeholder' => 'Ej. Paracetamol',
+            ] : null,
         ])
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-body pb-2"><h2 class="h5">{{ match ($tab) {
@@ -124,7 +128,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="{{ $canValueStock ? 8 : 6 }}" class="text-center text-body-secondary py-4">Esta sede todavía no tiene medicamentos registrados.</td></tr>
+                                <tr><td colspan="{{ $canValueStock ? 8 : 6 }}" class="text-center text-body-secondary py-4">{{ $search !== '' ? 'No se encontraron medicamentos con ese nombre.' : 'Esta sede todavía no tiene medicamentos registrados.' }}</td></tr>
                             @endforelse
                         </tbody>
                     @elseif ($tab === 'movimientos')
