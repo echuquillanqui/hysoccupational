@@ -23,12 +23,12 @@ class EquipmentSupportTest extends TestCase
         $company = Company::create(['ruc' => '20123456789', 'legal_name' => 'Empresa']);
         $site = $company->sites()->create(['name' => 'Sede principal']);
         $other = $company->sites()->create(['name' => 'Sede secundaria']);
-        $role = Role::create(['name' => 'Mantenimiento', 'permissions' => [
-            'equipment-support.view', 'equipment-support.create', 'equipment-support.edit',
-            'equipment-support.report', 'equipment-support.manage', 'equipment-support.comment', 'equipment-support.types',
-            'equipment-support.export',
-        ]]);
-        $user = User::factory()->create(['role_id' => $role->id]);
+        $ordinary = User::factory()->create();
+        $ordinary->sites()->attach([$site->id, $other->id]);
+        $this->actingAs($ordinary)->post(route('work-site.select'), ['site_id' => $site->id]);
+        $this->get(route('equipment-support.index'))->assertForbidden();
+
+        $user = User::factory()->create(['is_system_admin' => true]);
         $user->sites()->attach([$site->id, $other->id]);
         $this->seed(EquipmentSupportSeeder::class);
 

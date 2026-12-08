@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
@@ -77,6 +78,13 @@ class User extends Authenticatable
         }
 
         return $this->is_system_admin || !array_diff($target->permissions(), $this->permissions());
+    }
+
+    public function canUseOwnMedicalStamp(): bool
+    {
+        $role = Str::lower(Str::ascii($this->role?->name ?? ''));
+
+        return str_contains($role, 'medic') || str_contains($role, 'enfermer');
     }
 
     public function permissions(): array

@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\Role;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -43,18 +42,5 @@ class EquipmentSupportSeeder extends Seeder
             }
         }
 
-        $grants = [
-            'Administrador' => array_values(Role::MATRIX['Equipos y averías']),
-            'Logística' => array_values(Role::MATRIX['Equipos y averías']),
-            'Seguridad y salud ocupacional' => [
-                'equipment-support.view', 'equipment-support.report', 'equipment-support.comment', 'equipment-support.export',
-            ],
-        ];
-        foreach ($grants as $name => $permissions) {
-            $role = Role::where('name', $name)->first();
-            if ($role) {
-                $role->forceFill(['permissions' => array_values(array_unique([...$role->permissions, ...$permissions]))])->save();
-            }
-        }
     }
 }

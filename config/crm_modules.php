@@ -26,9 +26,9 @@ return [
         'label' => 'Soporte',
         'icon' => 'fa-headset',
         'links' => [
-            ['support.portal', 'support.request', 'Solicitar soporte'],
+            ['support.portal', null, 'Solicitar soporte'],
             ['support.index', 'system-support.manage', 'Gestión y cobros'],
-            ['equipment-support.index', 'equipment-support.view', 'Gestión de equipos'],
+            ['equipment-support.index', 'system-support.manage', 'Gestión de equipos'],
         ],
         'planned' => [],
     ],

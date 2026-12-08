@@ -28,7 +28,6 @@ class ProductionAccessSeederTest extends TestCase
             $this->assertTrue(Hash::check('Admin-production-2026', $admin->password));
             $this->assertSame('Admisión', $doctor->role->name);
             $this->assertSame([
-                'support.request',
                 'patients.view',
                 'patients.create',
                 'patients.edit',

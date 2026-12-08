@@ -79,11 +79,12 @@ class SupportManagementTest extends TestCase
     {
         $company = Company::create(['ruc' => '20987654321', 'legal_name' => 'Cliente Portal']);
         $site = $company->sites()->create(['name' => 'Sede principal']);
-        $role = Role::create(['name' => 'Solicitante', 'permissions' => ['support.request']]);
+        $role = Role::create(['name' => 'Solicitante', 'permissions' => []]);
         $user = User::factory()->create(['role_id' => $role->id]);
         $user->sites()->attach($site);
 
         $this->actingAs($user)->get(route('support.portal'))->assertOk()->assertSee('Solicitar soporte')->assertDontSee('Soporte y cobros')
+            ->assertDontSee(route('equipment-support.index'), false)
             ->assertSee('support-kind-card')->assertSee('value="equipment"', false)
             ->assertDontSee('value="equipment" disabled', false);
         $this->post(route('support.request'), [
@@ -123,6 +124,7 @@ class SupportManagementTest extends TestCase
         $this->assertSame('faulty', $asset->fresh()->status);
         $this->get(route('support.portal'))->assertOk()->assertSee('ST-000001')->assertSee('AV-000001')->assertSee('Laptop no enciende');
         $this->get(route('equipment-support.show', $incident))->assertOk()->assertSee('No responde al botón de encendido.');
+        $this->get(route('equipment-support.index'))->assertForbidden();
         $other = User::factory()->create();
         $this->actingAs($other)->post(route('support.messages.store', $ticket), ['message' => 'Mensaje ajeno.'])->assertForbidden();
     }

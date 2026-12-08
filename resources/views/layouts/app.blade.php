@@ -53,7 +53,7 @@
             <nav id="crm-nav" class="d-grid gap-2 mb-3" aria-label="Navegación principal">
                 @foreach (config('crm_modules') as $key => $module)
                     @php
-                        $links = array_values(array_filter($module['links'] ?? [], fn ($link) => auth()->user()->hasAnyPermission(...(array) $link[1])));
+                        $links = array_values(array_filter($module['links'] ?? [], fn ($link) => $link[1] === null || auth()->user()->hasAnyPermission(...(array) $link[1])));
                         $admin = auth()->user()->is_system_admin;
                         $moduleLabel = $admin ? $module['label'] : ($module['user_label'] ?? $module['label']);
                         $active = collect($links)->contains(fn ($link) => request()->routeIs($link[0])
@@ -116,10 +116,10 @@
                         <span class="d-none d-sm-inline" x-text="theme === 'dark' ? 'Modo claro' : 'Modo oscuro'"></span>
                     </button>
                 </div>
-                <div class="d-flex align-items-center gap-2 ms-auto">
+                <a class="d-flex align-items-center gap-2 ms-auto text-decoration-none text-body" href="{{ route('profile.show') }}" title="Mi perfil">
                     <span class="crm-user-name fw-semibold">{{ auth()->user()->name }}</span>
                     <span class="crm-user-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
-                </div>
+                </a>
             </header>
             <main class="crm-content">@yield('content')</main>
         </div>
@@ -129,9 +129,7 @@
     @if ($workSiteHeader && auth()->user()->hasAnyPermission('authorizations.view', 'authorizations.approve', 'attention-orders.cancel', 'pharmacy.reverse'))
         @include('authorizations.floating-chat')
     @endif
-    @if (auth()->user()->hasPermission('support.request'))
-        @include('support.floating-chat')
-    @endif
+    @include('support.floating-chat')
 @else
     <header class="bg-white border-bottom py-2">
         <nav class="container d-flex justify-content-between">

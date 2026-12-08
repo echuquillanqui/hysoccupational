@@ -13,6 +13,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LogisticsController;
 use App\Http\Controllers\MedicalStampController;
 use App\Http\Controllers\PatientController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PharmacyController;
 use App\Http\Controllers\SupportManagementController;
 use App\Http\Controllers\ValuationController;
@@ -102,7 +103,7 @@ Route::middleware('auth')->prefix('autorizaciones')->name('authorizations.')->gr
     Route::post('{authorization}/ejecutar', [ActionAuthorizationController::class, 'execute'])->name('execute');
 });
 
-Route::middleware(['auth', RequirePermission::class.':support.request'])->prefix('soporte')->name('support.')->group(function () {
+Route::middleware('auth')->prefix('soporte')->name('support.')->group(function () {
     Route::get('/', [SupportManagementController::class, 'portal'])->name('portal');
     Route::get('conversaciones', [SupportManagementController::class, 'conversations'])->name('conversations');
     Route::post('tickets', [SupportManagementController::class, 'requestTicket'])->name('request');
@@ -143,7 +144,7 @@ Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix(
         ->whereNumber(['order', 'receipt'])->name('receipt.evidence');
 });
 
-Route::middleware('auth')
+Route::middleware(['auth', RequireSystemAdmin::class])
     ->prefix('soporte/equipos')->name('equipment-support.')->group(function () {
         Route::get('/', [EquipmentSupportController::class, 'index'])
             ->middleware(RequirePermission::class.':equipment-support.view')->name('index');
@@ -161,15 +162,22 @@ Route::middleware('auth')
             ->middleware(RequirePermission::class.':equipment-support.types')->name('types.update');
         Route::post('averias', [EquipmentSupportController::class, 'storeIncident'])
             ->middleware(RequirePermission::class.':equipment-support.report')->name('incidents.store');
-        Route::get('averias/{incident}', [EquipmentSupportController::class, 'show'])
-            ->middleware(RequirePermission::class.':equipment-support.view,support.request')->name('show');
         Route::patch('averias/{incident}', [EquipmentSupportController::class, 'updateIncident'])
             ->middleware(RequirePermission::class.':equipment-support.manage')->name('incidents.update');
-        Route::post('averias/{incident}/seguimiento', [EquipmentSupportController::class, 'addComment'])
-            ->middleware(RequirePermission::class.':equipment-support.comment,support.request')->name('comments.store');
-        Route::get('averias/{incident}/adjuntos/{comment}', [EquipmentSupportController::class, 'attachment'])
-            ->middleware(RequirePermission::class.':equipment-support.view,support.request')->name('attachments.show');
     });
+
+Route::middleware('auth')->prefix('soporte/equipos')->name('equipment-support.')->group(function () {
+    Route::get('averias/{incident}', [EquipmentSupportController::class, 'show'])->name('show');
+    Route::post('averias/{incident}/seguimiento', [EquipmentSupportController::class, 'addComment'])->name('comments.store');
+    Route::get('averias/{incident}/adjuntos/{comment}', [EquipmentSupportController::class, 'attachment'])->name('attachments.show');
+});
+
+Route::middleware('auth')->prefix('mi-perfil')->name('profile.')->group(function () {
+    Route::get('/', [ProfileController::class, 'show'])->name('show');
+    Route::put('contrasena', [ProfileController::class, 'updatePassword'])->name('password.update');
+    Route::post('sello', [ProfileController::class, 'storeStamp'])->name('stamp.store');
+    Route::get('sello', [ProfileController::class, 'showStamp'])->name('stamp.show');
+});
 
 Route::get('/home', [HomeController::class, 'index'])->name('home');
 Route::get('/home/export/{format}', [HomeController::class, 'export'])
