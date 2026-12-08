@@ -12,6 +12,20 @@ class AccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_public_registration_is_disabled(): void
+    {
+        $this->get('/register')->assertNotFound();
+        $this->post('/register', [
+            'name' => 'Cuenta externa',
+            'username' => 'externo',
+            'email' => 'externo@example.com',
+            'password' => 'password-segura',
+            'password_confirmation' => 'password-segura',
+        ])->assertNotFound();
+
+        $this->assertDatabaseMissing('users', ['email' => 'externo@example.com']);
+    }
+
     public function test_remember_me_issues_a_persistent_login_cookie_only_when_selected(): void
     {
         $user = User::factory()->create(['username' => 'recordarme', 'remember_token' => null]);

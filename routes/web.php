@@ -18,13 +18,14 @@ use App\Http\Controllers\SupportManagementController;
 use App\Http\Controllers\ValuationController;
 use App\Http\Controllers\WorkSiteController;
 use App\Http\Middleware\RequirePermission;
+use App\Http\Middleware\RequireSystemAdmin;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return redirect()->route(auth()->check() ? 'home' : 'login');
 });
 
-Auth::routes();
+Auth::routes(['register' => false]);
 
 Route::middleware(['auth', RequirePermission::class.':logistics.valuation,valuation.attentions.view'])
     ->get('valorizacion', [ValuationController::class, 'index'])->name('valuation.index');
@@ -176,7 +177,7 @@ Route::get('/home/export/{format}', [HomeController::class, 'export'])
     ->whereIn('format', ['xlsx', 'pdf'])->name('home.export');
 
 Route::middleware('auth')->prefix('administracion')->group(function () {
-    Route::prefix('soporte')->name('support.')->group(function () {
+    Route::prefix('soporte')->middleware(RequireSystemAdmin::class)->name('support.')->group(function () {
         Route::get('/', [SupportManagementController::class, 'index'])->name('index');
         Route::post('planes', [SupportManagementController::class, 'savePlan'])->name('plans.store');
         Route::put('planes/{plan}', [SupportManagementController::class, 'savePlan'])->name('plans.update');

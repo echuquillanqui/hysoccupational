@@ -83,7 +83,7 @@ class AttentionOrderTest extends TestCase
         $this->assertDatabaseHas('attention_orders', ['patient_id' => $patient->id, 'work_area_id' => $area->id]);
         $this->get($next)->assertOk()->assertSee('Mi Contrata')->assertSee('Operador de mina');
         $this->get(route('patients.create'))->assertOk()->assertSee('Operador de mina')->assertSee('Superficie');
-        $this->get(route('attention-orders.index'))->assertOk()->assertSee('OA-000001');
+        $this->get(route('attention-orders.index'))->assertOk()->assertSee('OA-000003');
         $this->get(route('attention-orders.show', 1))->assertOk()->assertSee('CONTRATA · Mi Contrata')->assertSee('Superficie');
 
         $viewer = User::factory()->create(['role_id' => Role::create([
@@ -122,7 +122,8 @@ class AttentionOrderTest extends TestCase
         $response = $this->actingAs($supervisor)->post(route('authorizations.approve', $authorization));
         $response->assertRedirect()->assertSessionHas('authorization_code');
         $code = session('authorization_code');
-        $this->actingAs($admin)->get(route('attention-orders.index'))->assertOk()->assertSee('Código de anulación');
+        $this->actingAs($admin)->get(route('attention-orders.index', ['period' => 'all']))
+            ->assertOk()->assertSee('Código de anulación');
         $this->actingAs($admin)->post(route('authorizations.execute', $authorization), ['code' => $code])
             ->assertRedirect(route('attention-orders.index'));
         $this->getJson(route('authorizations.conversations'))->assertOk()->assertJsonCount(0, 'conversations');
