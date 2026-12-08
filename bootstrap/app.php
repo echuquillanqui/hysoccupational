@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\EnsureAccountIsEnabled::class,
             \App\Http\Middleware\ResolveWorkSite::class,
+            \App\Http\Middleware\AuditCriticalActions::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

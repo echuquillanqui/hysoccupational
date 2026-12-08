@@ -42,6 +42,26 @@ if (clinicalPreview) {
 const invalidModal = document.querySelector('[data-show-modal]');
 if (invalidModal) Modal.getOrCreateInstance(invalidModal).show();
 
+const auditModal = document.querySelector('#audit-detail-modal');
+if (auditModal) {
+    document.querySelectorAll('[data-audit-detail]').forEach((button) => button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+            const response = await fetch(button.dataset.auditDetail, { headers: { Accept: 'application/json' } });
+            if (!response.ok) throw new Error('No se pudo cargar el detalle de auditoría.');
+            const data = await response.json();
+            auditModal.querySelector('[data-audit-before]').textContent = JSON.stringify(data.old_values ?? {}, null, 2);
+            auditModal.querySelector('[data-audit-after]').textContent = JSON.stringify(data.new_values ?? {}, null, 2);
+            auditModal.querySelector('[data-audit-meta]').textContent = `${data.url} · ${data.user_agent || 'Navegador no identificado'}`;
+            Modal.getOrCreateInstance(auditModal).show();
+        } catch (error) {
+            toastr.error(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    }));
+}
+
 document.querySelectorAll('[data-support-history]').forEach((details) => {
     const showLabel = details.querySelector('[data-history-show]');
     const hideLabel = details.querySelector('[data-history-hide]');

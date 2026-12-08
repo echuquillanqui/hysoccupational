@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccessController;
 use App\Http\Controllers\ActionAuthorizationController;
 use App\Http\Controllers\AttentionOrderController;
+use App\Http\Controllers\AuditController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\Cie10ConfigurationController;
 use App\Http\Controllers\ClinicalHistoryController;
@@ -177,6 +178,11 @@ Route::middleware('auth')->prefix('mi-perfil')->name('profile.')->group(function
     Route::put('contrasena', [ProfileController::class, 'updatePassword'])->name('password.update');
     Route::post('sello', [ProfileController::class, 'storeStamp'])->name('stamp.store');
     Route::get('sello', [ProfileController::class, 'showStamp'])->name('stamp.show');
+});
+
+Route::middleware(['auth', RequireSystemAdmin::class])->prefix('administracion/auditoria')->name('audit.')->group(function () {
+    Route::get('/', [AuditController::class, 'index'])->name('index');
+    Route::get('{auditLog}', [AuditController::class, 'show'])->name('show');
 });
 
 Route::get('/home', [HomeController::class, 'index'])->name('home');

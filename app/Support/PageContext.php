@@ -10,6 +10,7 @@ class PageContext
         'home*' => 'SIG gerencial',
         'roles.*' => 'Roles y permisos',
         'access.*' => 'Usuarios',
+        'audit.*' => 'Auditoría',
         'authorizations.*' => 'Autorizaciones',
         'configuration.*' => 'Configuración',
         'contractors.*' => 'Contratistas',
