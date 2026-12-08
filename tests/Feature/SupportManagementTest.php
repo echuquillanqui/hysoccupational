@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Company;
+use App\Models\EquipmentAsset;
+use App\Models\EquipmentCaseType;
+use App\Models\EquipmentIncident;
 use App\Models\Role;
 use App\Models\SupportInvoice;
 use App\Models\SupportPayment;
@@ -82,6 +85,7 @@ class SupportManagementTest extends TestCase
 
         $this->actingAs($user)->get(route('support.portal'))->assertOk()->assertSee('Solicitar soporte')->assertDontSee('Soporte y cobros');
         $this->post(route('support.request'), [
+            'request_kind' => 'system',
             'subject' => 'No puedo registrar una atención',
             'description' => 'El formulario muestra un error al guardar.',
             'priority' => 'high',
@@ -99,6 +103,24 @@ class SupportManagementTest extends TestCase
         $this->getJson(route('support.messages.index', $ticket).'?read=1')->assertOk()->assertJsonCount(1, 'messages');
 
         $this->post(route('support.messages.store', $ticket), ['message' => 'Adjunto más información.'])->assertRedirect();
+        $asset = new EquipmentAsset;
+        $asset->forceFill([
+            'site_id' => $site->id, 'created_by' => $user->id, 'code' => 'EQ-001', 'name' => 'Laptop recepción',
+            'category' => 'Computadora', 'status' => 'operational', 'active' => true,
+        ]);
+        $asset->save();
+        $type = EquipmentCaseType::create([
+            'company_id' => $company->id, 'name' => 'Falla de hardware', 'normalized_name' => 'falla de hardware', 'active' => true,
+        ]);
+        $this->post(route('support.request'), [
+            'request_kind' => 'equipment', 'equipment_asset_id' => $asset->id, 'equipment_case_type_id' => $type->id,
+            'subject' => 'Laptop no enciende', 'description' => 'No responde al botón de encendido.', 'priority' => 'urgent',
+        ])->assertRedirect(route('support.portal', ['incident' => 1]));
+        $incident = EquipmentIncident::sole();
+        $this->assertSame($site->id, $incident->site_id);
+        $this->assertSame('faulty', $asset->fresh()->status);
+        $this->get(route('support.portal'))->assertOk()->assertSee('ST-000001')->assertSee('AV-000001')->assertSee('Laptop no enciende');
+        $this->get(route('equipment-support.show', $incident))->assertOk()->assertSee('No responde al botón de encendido.');
         $other = User::factory()->create();
         $this->actingAs($other)->post(route('support.messages.store', $ticket), ['message' => 'Mensaje ajeno.'])->assertForbidden();
     }

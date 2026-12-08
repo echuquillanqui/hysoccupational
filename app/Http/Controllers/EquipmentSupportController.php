@@ -249,7 +249,7 @@ class EquipmentSupportController extends Controller
     public function show(Request $request, EquipmentIncident $incident)
     {
         $site = $this->site($request);
-        $this->authorizeIncident($site->id, $incident);
+        $this->authorizeIncident($request, $site->id, $incident);
         $incident->load(['asset', 'caseType', 'creator', 'assignee', 'comments.user']);
 
         return view('equipment-support.show', ['site' => $site, 'incident' => $incident, 'users' => $this->users($site->id)]);
@@ -258,7 +258,7 @@ class EquipmentSupportController extends Controller
     public function updateIncident(Request $request, EquipmentIncident $incident)
     {
         $site = $this->site($request);
-        $this->authorizeIncident($site->id, $incident);
+        $this->authorizeIncident($request, $site->id, $incident);
         $data = $request->validate([
             'status' => ['required', Rule::in(array_keys(EquipmentIncident::STATUSES))],
             'assigned_to' => ['nullable', 'integer'], 'resolution' => ['nullable', 'string', 'max:10000'],
@@ -294,7 +294,7 @@ class EquipmentSupportController extends Controller
     public function addComment(Request $request, EquipmentIncident $incident)
     {
         $site = $this->site($request);
-        $this->authorizeIncident($site->id, $incident);
+        $this->authorizeIncident($request, $site->id, $incident);
         abort_if(in_array($incident->status, ['closed', 'cancelled'], true), 409);
         $data = $request->validate([
             'message' => ['required', 'string', 'max:10000'], 'is_internal' => ['nullable', 'boolean'],
@@ -315,7 +315,7 @@ class EquipmentSupportController extends Controller
     public function attachment(Request $request, EquipmentIncident $incident, EquipmentIncidentComment $comment)
     {
         $site = $this->site($request);
-        $this->authorizeIncident($site->id, $incident);
+        $this->authorizeIncident($request, $site->id, $incident);
         abort_unless((int) $comment->equipment_incident_id === (int) $incident->id, 404);
         $disk = Storage::disk('local');
         abort_unless($comment->attachment_path && $disk->exists($comment->attachment_path), 404);
@@ -344,8 +344,11 @@ class EquipmentSupportController extends Controller
         abort_unless((int) $asset->site_id === $siteId, 404);
     }
 
-    private function authorizeIncident(int $siteId, EquipmentIncident $incident): void
+    private function authorizeIncident(Request $request, int $siteId, EquipmentIncident $incident): void
     {
         abort_unless((int) $incident->site_id === $siteId, 404);
+        if (! $request->user()->hasPermission('equipment-support.view')) {
+            abort_unless((int) $incident->created_by === (int) $request->user()->id, 403);
+        }
     }
 }

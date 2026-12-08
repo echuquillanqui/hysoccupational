@@ -3,6 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
+use App\Models\EquipmentAsset;
+use App\Models\EquipmentCaseType;
+use App\Models\EquipmentIncident;
+use App\Models\Site;
 use App\Models\SupportInvoice;
 use App\Models\SupportPayment;
 use App\Models\SupportPlan;
@@ -16,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class SupportManagementController extends Controller
 {
@@ -23,10 +28,20 @@ class SupportManagementController extends Controller
     {
         $site = WorkSite::current($request);
         abort_unless($site, 403);
+        $tickets = DB::table('support_tickets')->where('created_by', $request->user()->id)->select([
+            DB::raw("'system' as kind"), 'id', 'subject', 'priority', 'status', 'updated_at', DB::raw('NULL as equipment_name'),
+        ]);
+        $incidents = DB::table('equipment_incidents as incidents')->join('equipment_assets as asset', 'asset.id', '=', 'incidents.equipment_asset_id')
+            ->where('incidents.site_id', $site->id)->where('incidents.created_by', $request->user()->id)->select([
+                DB::raw("'equipment' as kind"), 'incidents.id', 'incidents.subject', 'incidents.priority', 'incidents.status',
+                'incidents.updated_at', 'asset.name as equipment_name',
+            ]);
 
         return view('support.portal', [
             'site' => $site,
-            'tickets' => SupportTicket::with(['company', 'messages.author'])->where('created_by', $request->user()->id)->latest('id')->paginate(15),
+            'requests' => DB::query()->fromSub($tickets->unionAll($incidents), 'requests')->latest('updated_at')->paginate(15)->withQueryString(),
+            'assets' => EquipmentAsset::where('site_id', $site->id)->where('active', true)->orderBy('name')->get(),
+            'equipmentTypes' => EquipmentCaseType::where('company_id', $site->company_id)->where('active', true)->orderBy('name')->get(),
         ]);
     }
 
@@ -34,14 +49,61 @@ class SupportManagementController extends Controller
     {
         $site = WorkSite::current($request);
         abort_unless($site, 403);
-        $data = $request->validate(['subject' => ['required', 'string', 'max:200'], 'description' => ['required', 'string', 'max:10000'],
-            'priority' => ['required', Rule::in(['low', 'medium', 'high', 'urgent'])]]);
+        $request->mergeIfMissing(['request_kind' => 'system']);
+        $data = $request->validate([
+            'request_kind' => ['required', Rule::in(['system', 'equipment'])],
+            'subject' => ['required', 'string', 'max:200'], 'description' => ['required', 'string', 'max:10000'],
+            'priority' => ['required', Rule::in(['low', 'medium', 'high', 'urgent'])],
+            'equipment_asset_id' => ['nullable', 'required_if:request_kind,equipment', 'integer',
+                Rule::exists('equipment_assets', 'id')->where('site_id', $site->id)->where('active', true)],
+            'equipment_case_type_id' => ['nullable', 'integer',
+                Rule::exists('equipment_case_types', 'id')->where('company_id', $site->company_id)->where('active', true)],
+            'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx', 'max:10240'],
+        ]);
+        if ($data['request_kind'] === 'equipment') {
+            return $this->requestEquipmentIncident($request, $site, $data);
+        }
         $subscription = SupportSubscription::where('company_id', $site->company_id)->where('status', 'active')->latest('id')->first();
-        $ticket = SupportTicket::create($data + ['company_id' => $site->company_id, 'support_subscription_id' => $subscription?->id,
+        $ticket = SupportTicket::create(collect($data)->only(['subject', 'description', 'priority'])->all() + ['company_id' => $site->company_id, 'support_subscription_id' => $subscription?->id,
             'created_by' => $request->user()->id, 'status' => 'open']);
         SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'message' => $data['description']]);
 
         return redirect()->route('support.portal', ['ticket' => $ticket->id])->with('status', 'Solicitud de soporte '.sprintf('ST-%06d', $ticket->id).' registrada. Chat activado.');
+    }
+
+    private function requestEquipmentIncident(Request $request, Site $site, array $data)
+    {
+        $attachment = $data['attachment'] ?? null;
+        $path = $attachment?->store('equipment-incidents', 'local');
+        try {
+            $incident = DB::transaction(function () use ($request, $site, $data, $attachment, $path) {
+                $incident = new EquipmentIncident;
+                $incident->fill([
+                    'equipment_case_type_id' => $data['equipment_case_type_id'] ?? null,
+                    'subject' => $data['subject'], 'description' => $data['description'], 'priority' => $data['priority'],
+                ]);
+                $incident->forceFill([
+                    'site_id' => $site->id, 'equipment_asset_id' => $data['equipment_asset_id'],
+                    'created_by' => $request->user()->id, 'status' => 'open', 'reported_at' => now(),
+                ])->save();
+                $incident->comments()->create([
+                    'user_id' => $request->user()->id, 'message' => 'Avería registrada: '.$data['description'],
+                    'attachment_path' => $path, 'attachment_name' => $attachment?->getClientOriginalName(),
+                    'attachment_mime' => $attachment?->getMimeType(),
+                ]);
+                EquipmentAsset::whereKey($data['equipment_asset_id'])->where('status', 'operational')->update(['status' => 'faulty']);
+
+                return $incident;
+            }, 3);
+        } catch (Throwable $exception) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            throw $exception;
+        }
+
+        return redirect()->route('support.portal', ['incident' => $incident->id])
+            ->with('status', 'Solicitud de avería '.sprintf('AV-%06d', $incident->id).' registrada.');
     }
 
     public function addMessage(Request $request, SupportTicket $ticket)

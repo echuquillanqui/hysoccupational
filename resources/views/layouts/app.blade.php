@@ -59,7 +59,8 @@
                         $active = collect($links)->contains(fn ($link) => request()->routeIs($link[0])
                             || ($link[0] === 'access.users' && request()->routeIs('access.assignment'))
                             || ($link[0] === 'clinical-history.queue' && request()->routeIs('clinical-history.*'))
-                            || ($link[0] === 'equipment-support.index' && request()->routeIs('equipment-support.*')))
+                            || ($link[0] === 'equipment-support.index' && request()->routeIs('equipment-support.*'))
+                            || ($link[0] === 'support.portal' && request()->routeIs('equipment-support.*') && !auth()->user()->hasPermission('equipment-support.view')))
                             || (request()->routeIs('modules.overview') && request()->route('module') === $key);
                     @endphp
                     @if ($links)
@@ -73,7 +74,9 @@
                             </button>
                             <ul id="module-{{ $key }}" class="crm-subnav list-unstyled ps-2 mt-1 mb-1" x-show="expanded && open" x-cloak>
                                 @foreach ($links as [$routeName, $permission, $label])
-                                    @php($linkActive = request()->routeIs($routeName) || ($routeName === 'equipment-support.index' && request()->routeIs('equipment-support.*')))
+                                    @php($linkActive = request()->routeIs($routeName)
+                                        || ($routeName === 'equipment-support.index' && request()->routeIs('equipment-support.*'))
+                                        || ($routeName === 'support.portal' && request()->routeIs('equipment-support.*') && !auth()->user()->hasPermission('equipment-support.view')))
                                     <li><a class="crm-subnav-link {{ $linkActive ? 'is-active' : '' }}"
                                         href="{{ route($routeName) }}" @if($linkActive) aria-current="page" @endif>{{ $label }}</a></li>
                                 @endforeach

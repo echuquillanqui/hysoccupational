@@ -28,7 +28,7 @@ return [
         'links' => [
             ['support.portal', 'support.request', 'Solicitar soporte'],
             ['support.index', 'system-support.manage', 'Gestión y cobros'],
-            ['equipment-support.index', 'equipment-support.view', 'Equipos y averías'],
+            ['equipment-support.index', 'equipment-support.view', 'Gestión de equipos'],
         ],
         'planned' => [],
     ],
