@@ -83,7 +83,9 @@ class SupportManagementTest extends TestCase
         $user = User::factory()->create(['role_id' => $role->id]);
         $user->sites()->attach($site);
 
-        $this->actingAs($user)->get(route('support.portal'))->assertOk()->assertSee('Solicitar soporte')->assertDontSee('Soporte y cobros');
+        $this->actingAs($user)->get(route('support.portal'))->assertOk()->assertSee('Solicitar soporte')->assertDontSee('Soporte y cobros')
+            ->assertSee('support-kind-card')->assertSee('value="equipment"', false)
+            ->assertDontSee('value="equipment" disabled', false);
         $this->post(route('support.request'), [
             'request_kind' => 'system',
             'subject' => 'No puedo registrar una atención',

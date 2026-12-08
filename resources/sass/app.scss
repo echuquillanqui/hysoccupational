@@ -15,6 +15,16 @@
     border-color: var(--bs-primary-border-subtle);
 }
 
+.support-kind-card {
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+
+.support-kind-card:hover {
+    border-color: var(--bs-primary);
+    box-shadow: 0 .25rem .75rem rgba(67, 97, 238, .12);
+}
+
 @import 'login';
 @import 'configuration';
 

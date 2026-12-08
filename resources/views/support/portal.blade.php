@@ -4,7 +4,28 @@
     <header class="configuration-header mb-3"><div class="configuration-heading"><h1 class="mb-1">Solicitar soporte</h1><p class="mb-0">{{ $site->company->legal_name }} · {{ $site->name }}</p></div></header>
     @include('access.feedback')
     <div class="card mb-3"><div class="card-body"><h2 class="h5">Nueva solicitud</h2><form method="POST" enctype="multipart/form-data" action="{{ route('support.request') }}" class="row g-3" x-data="{ kind: @js(old('request_kind','system')) }">@csrf
-        <div class="col-12"><label class="form-label fw-semibold">¿Qué tipo de soporte necesitas?</label><div class="d-flex flex-wrap gap-3"><label class="form-check border rounded p-3 flex-grow-1"><input class="form-check-input" type="radio" name="request_kind" value="system" x-model="kind"> <span class="fw-semibold"><i class="fa-solid fa-laptop-code me-1"></i>Soporte del sistema</span><small class="d-block text-body-secondary ms-4">Errores, accesos o ayuda con la plataforma.</small></label><label class="form-check border rounded p-3 flex-grow-1"><input class="form-check-input" type="radio" name="request_kind" value="equipment" x-model="kind" @disabled($assets->isEmpty())> <span class="fw-semibold"><i class="fa-solid fa-screwdriver-wrench me-1"></i>Avería de equipo</span><small class="d-block text-body-secondary ms-4">Fallas de equipos registrados en esta sede.</small></label></div>@if($assets->isEmpty())<div class="form-text">No hay equipos activos registrados en esta sede.</div>@endif</div>
+        <fieldset class="col-12">
+            <legend class="form-label fw-semibold">¿Qué tipo de soporte necesitas?</legend>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="support-kind-card card h-100 p-3" :class="kind === 'system' ? 'border-primary bg-primary-subtle' : ''">
+                        <span class="d-flex align-items-start gap-3">
+                            <input class="form-check-input flex-shrink-0 mt-1" type="radio" name="request_kind" value="system" x-model="kind">
+                            <span><span class="fw-semibold d-block"><i class="fa-solid fa-laptop-code me-1"></i>Soporte del sistema</span><small class="text-body-secondary">Errores, accesos o ayuda con la plataforma.</small></span>
+                        </span>
+                    </label>
+                </div>
+                <div class="col-md-6">
+                    <label class="support-kind-card card h-100 p-3" :class="kind === 'equipment' ? 'border-primary bg-primary-subtle' : ''">
+                        <span class="d-flex align-items-start gap-3">
+                            <input class="form-check-input flex-shrink-0 mt-1" type="radio" name="request_kind" value="equipment" x-model="kind">
+                            <span><span class="fw-semibold d-block"><i class="fa-solid fa-screwdriver-wrench me-1"></i>Avería de equipo</span><small class="text-body-secondary">Fallas de equipos registrados en esta sede.</small></span>
+                        </span>
+                    </label>
+                </div>
+            </div>
+            @if($assets->isEmpty())<div class="alert alert-warning py-2 mt-3 mb-0" x-show="kind === 'equipment'" x-cloak>No hay equipos activos registrados en esta sede. Primero registra un equipo desde Gestión de equipos.</div>@endif
+        </fieldset>
         <div class="col-md-7" x-show="kind === 'equipment'" x-cloak><label class="form-label">Equipo *</label><select class="form-select" name="equipment_asset_id" :required="kind === 'equipment'" :disabled="kind !== 'equipment'"><option value="">Selecciona...</option>@foreach($assets as $asset)<option value="{{ $asset->id }}" @selected(old('equipment_asset_id')==$asset->id)>{{ $asset->code }} · {{ $asset->name }}</option>@endforeach</select></div>
         <div class="col-md-5" x-show="kind === 'equipment'" x-cloak><label class="form-label">Tipo de avería</label><select class="form-select" name="equipment_case_type_id" :disabled="kind !== 'equipment'"><option value="">Sin especificar</option>@foreach($equipmentTypes as $type)<option value="{{ $type->id }}" @selected(old('equipment_case_type_id')==$type->id)>{{ $type->name }}</option>@endforeach</select></div>
         <div class="col-md-9"><label class="form-label">Asunto *</label><input class="form-control" name="subject" maxlength="200" value="{{ old('subject') }}" required></div>
