@@ -33,6 +33,7 @@ class EquipmentSupportTest extends TestCase
         $this->seed(EquipmentSupportSeeder::class);
 
         $this->actingAs($user)->post(route('work-site.select'), ['site_id' => $site->id])->assertRedirect(route('home'));
+        $this->assertStringContainsString('/soporte/equipos', route('equipment-support.index'));
         $this->post(route('equipment-support.equipment.store'), [
             'code' => 'EQ-001', 'name' => 'Laptop de recepción', 'category' => 'Computadora',
             'brand' => 'Dell', 'model' => 'Latitude', 'status' => 'operational', 'active' => '1',

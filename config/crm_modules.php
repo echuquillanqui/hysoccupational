@@ -23,12 +23,12 @@ return [
         'planned' => ['Configuración de documentos', 'Otros catálogos generales'],
     ],
     'soporte' => [
-        'label' => 'Soporte y cobros',
-        'user_label' => 'Soporte',
+        'label' => 'Soporte',
         'icon' => 'fa-headset',
         'links' => [
             ['support.portal', 'support.request', 'Solicitar soporte'],
-            ['support.index', 'system-support.manage', 'Gestión de soporte'],
+            ['support.index', 'system-support.manage', 'Gestión y cobros'],
+            ['equipment-support.index', 'equipment-support.view', 'Equipos y averías'],
         ],
         'planned' => [],
     ],
@@ -63,7 +63,6 @@ return [
     'seguridad' => [
         'label' => 'Seguridad ocupacional',
         'icon' => 'fa-helmet-safety',
-        'links' => [['equipment-support.index', 'equipment-support.view', 'Equipos y averías']],
         'planned' => ['Checklist preuso de ambulancia', 'Órdenes de trabajo', 'IPERC continuo', 'Capacitaciones y registro de asistencia'],
     ],
 ];

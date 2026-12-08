@@ -19,8 +19,8 @@ class PageContext
         'pharmacy.*' => 'Farmacia',
         'logistics.*' => 'Logística',
         'valuation.*' => 'Valorización',
-        'support.*' => 'Soporte y cobros',
-        'equipment-support.*' => 'Equipos y averías',
+        'support.*' => 'Soporte',
+        'equipment-support.*' => 'Soporte · Equipos y averías',
         'work-site.*' => 'Sede de trabajo',
         'modules.*' => 'Módulos',
     ];

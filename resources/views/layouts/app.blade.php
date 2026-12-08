@@ -58,7 +58,8 @@
                         $moduleLabel = $admin ? $module['label'] : ($module['user_label'] ?? $module['label']);
                         $active = collect($links)->contains(fn ($link) => request()->routeIs($link[0])
                             || ($link[0] === 'access.users' && request()->routeIs('access.assignment'))
-                            || ($link[0] === 'clinical-history.queue' && request()->routeIs('clinical-history.*')))
+                            || ($link[0] === 'clinical-history.queue' && request()->routeIs('clinical-history.*'))
+                            || ($link[0] === 'equipment-support.index' && request()->routeIs('equipment-support.*')))
                             || (request()->routeIs('modules.overview') && request()->route('module') === $key);
                     @endphp
                     @if ($links)
@@ -72,8 +73,9 @@
                             </button>
                             <ul id="module-{{ $key }}" class="crm-subnav list-unstyled ps-2 mt-1 mb-1" x-show="expanded && open" x-cloak>
                                 @foreach ($links as [$routeName, $permission, $label])
-                                    <li><a class="crm-subnav-link {{ request()->routeIs($routeName) ? 'is-active' : '' }}"
-                                        href="{{ route($routeName) }}" @if(request()->routeIs($routeName)) aria-current="page" @endif>{{ $label }}</a></li>
+                                    @php($linkActive = request()->routeIs($routeName) || ($routeName === 'equipment-support.index' && request()->routeIs('equipment-support.*')))
+                                    <li><a class="crm-subnav-link {{ $linkActive ? 'is-active' : '' }}"
+                                        href="{{ route($routeName) }}" @if($linkActive) aria-current="page" @endif>{{ $label }}</a></li>
                                 @endforeach
                             </ul>
                         </div>

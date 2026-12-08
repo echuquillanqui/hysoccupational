@@ -143,7 +143,7 @@ Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix(
 });
 
 Route::middleware(['auth', RequirePermission::class.':equipment-support.view'])
-    ->prefix('seguridad/equipos')->name('equipment-support.')->group(function () {
+    ->prefix('soporte/equipos')->name('equipment-support.')->group(function () {
         Route::get('/', [EquipmentSupportController::class, 'index'])->name('index');
         Route::get('exportar/{format}', [EquipmentSupportController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])
             ->middleware(RequirePermission::class.':equipment-support.export')->name('export');

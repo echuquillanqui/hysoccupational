@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('content')
 <div class="container">
-    <header class="configuration-header mb-3"><div class="configuration-heading"><h1 class="mb-1">Soporte y cobros</h1><p class="mb-0">Planes, facturación mensual, pagos y tickets</p></div></header>
+    <header class="configuration-header mb-3"><div class="configuration-heading"><h1 class="mb-1">Gestión de soporte y cobros</h1><p class="mb-0">Planes, facturación mensual, pagos y tickets</p></div></header>
     @include('access.feedback')
     <nav class="nav nav-pills mb-3" aria-label="Módulo de soporte">
         @foreach(['summary'=>'Resumen','plans'=>'Planes','subscriptions'=>'Suscripciones','billing'=>'Cobros mensuales','tickets'=>'Tickets activos','history'=>'Historial de tickets'] as $key=>$label)
