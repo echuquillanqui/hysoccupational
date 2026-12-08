@@ -11,6 +11,20 @@ class AuditController extends Controller
 {
     public function index(Request $request)
     {
+        $from = $request->query('from');
+        $to = $request->query('to');
+        if ($from || $to) {
+            $from ??= $to;
+            $to ??= $from;
+            if ($from > $to) {
+                [$from, $to] = [$to, $from];
+            }
+            $request->query->set('period', 'custom');
+            $request->query->set('from', $from);
+            $request->query->set('to', $to);
+        } else {
+            $request->query->set('period', 'all');
+        }
         $data = $request->validate([
             'q' => ['nullable', 'string', 'max:150'],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
@@ -32,9 +46,15 @@ class AuditController extends Controller
 
         return view('audit.index', [
             'logs' => $query->paginate(25)->withQueryString(),
-            'users' => User::withTrashed()->whereIn('id', AuditLog::select('user_id'))->orderBy('name')->get(['id', 'name']),
-            'modules' => AuditLog::query()->distinct()->orderBy('module')->pluck('module'),
-            'actions' => AuditLog::query()->distinct()->orderBy('action')->pluck('action'),
+            'users' => User::withTrashed()->orderBy('name')->get(['id', 'name']),
+            'modules' => [
+                'Autorizaciones', 'Configuración', 'Equipos y averías', 'Farmacia', 'Historia clínica',
+                'Logística', 'Órdenes de atención', 'Pacientes', 'Perfil', 'Roles y permisos', 'Sistema', 'Soporte', 'Usuarios',
+            ],
+            'actions' => [
+                'actualizar' => 'Actualizar', 'cambiar_estado' => 'Cambiar estado', 'crear' => 'Crear',
+                'eliminar' => 'Eliminar', 'procesar' => 'Procesar',
+            ],
             'dates' => $dates,
         ]);
     }

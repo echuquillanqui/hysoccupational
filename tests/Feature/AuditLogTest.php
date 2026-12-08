@@ -42,7 +42,10 @@ class AuditLogTest extends TestCase
         $this->assertStringContainsString('Google Chrome', $log->browser);
 
         $admin = User::factory()->create(['is_system_admin' => true]);
-        $this->actingAs($admin)->get(route('audit.index'))->assertOk()->assertSee('Logística')->assertSee($user->name);
+        $this->actingAs($admin)->get(route('audit.index'))->assertOk()->assertSee('Logística')->assertSee($user->name)
+            ->assertSee('Cambiar estado')->assertSee('Desde')->assertSee('Hasta')->assertDontSee('Fecha exacta');
+        $this->get(route('audit.index', ['from' => today('America/Lima')->toDateString()]))
+            ->assertOk()->assertSee('name="to" value="'.today('America/Lima')->toDateString().'"', false);
         $this->getJson(route('audit.show', $log))->assertOk()->assertJsonPath('new_values.description', 'Paracetamol 1 g');
         $this->actingAs($user)->get(route('audit.index'))->assertForbidden();
     }
