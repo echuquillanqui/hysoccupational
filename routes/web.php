@@ -219,6 +219,8 @@ Route::middleware('auth')->prefix('administracion')->group(function () {
         return view('modules.overview', ['module' => $definition]);
     })->name('modules.overview');
     Route::get('roles', [AccessController::class, 'index'])->middleware(RequirePermission::class.':roles.view')->name('roles.index');
+    Route::get('roles/nuevo', [AccessController::class, 'createRole'])->middleware(RequirePermission::class.':roles.create')->name('roles.create');
+    Route::get('roles/{role}/editar', [AccessController::class, 'editRole'])->middleware(RequirePermission::class.':roles.edit')->name('roles.edit');
     Route::post('roles', [AccessController::class, 'save'])->middleware(RequirePermission::class.':roles.create')->name('roles.store');
     Route::put('roles/{role}', [AccessController::class, 'save'])->middleware(RequirePermission::class.':roles.edit')->name('roles.update');
     Route::delete('roles/{role}', [AccessController::class, 'destroy'])->middleware(RequirePermission::class.':roles.delete')->name('roles.destroy');

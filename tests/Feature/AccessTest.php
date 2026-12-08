@@ -71,6 +71,8 @@ class AccessTest extends TestCase
     {
         $admin = User::factory()->create(['is_system_admin' => true]);
         $this->actingAs($admin)->get(route('roles.index'))->assertOk()
+            ->assertSee('Nuevo rol')->assertSee('Permisos asignados');
+        $this->get(route('roles.create'))->assertOk()
             ->assertSee('Asignar todos los permisos')
             ->assertSee('Todos los permisos de Usuarios');
 
@@ -139,9 +141,11 @@ class AccessTest extends TestCase
     {
         $admin = User::factory()->create(['is_system_admin' => true]);
         $account = User::factory()->create();
-        $this->actingAs($admin)->get(route('roles.index'))->assertOk()->assertSee('Matriz de permisos');
+        $this->actingAs($admin)->get(route('roles.index'))->assertOk()->assertDontSee('Matriz de permisos');
+        $this->get(route('roles.create'))->assertOk()->assertSee('Matriz de permisos');
         $this->post(route('roles.store'), ['name' => 'Reportes', 'permissions' => ['dashboard.view']])->assertRedirect();
         $role = Role::where('name', 'Reportes')->sole();
+        $this->get(route('roles.edit', $role))->assertOk()->assertSee('Editar rol')->assertSee('Matriz de permisos');
         $this->put(route('roles.update', $role), [
             'name' => 'Reportes', 'permissions' => ['dashboard.view', 'dashboard.export'],
         ])->assertRedirect();

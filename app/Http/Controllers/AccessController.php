@@ -15,9 +15,21 @@ class AccessController extends Controller
     public function index(Request $request)
     {
         return view('access.roles', [
-            'roles' => Role::orderBy('name')->get(),
-            'selected' => $request->filled('role') ? Role::findOrFail($request->integer('role')) : null,
+            'roles' => Role::withCount('users')->orderBy('name')->get(),
         ]);
+    }
+
+    public function createRole()
+    {
+        return view('access.role-form', ['role' => null]);
+    }
+
+    public function editRole(Request $request, Role $role)
+    {
+        $this->authorizePermissions($request->user(), $role->permissions);
+        abort_if(!$request->user()->is_system_admin && $request->user()->role_id === $role->id, 403);
+
+        return view('access.role-form', compact('role'));
     }
 
     public function save(Request $request, ?Role $role = null)
@@ -40,7 +52,9 @@ class AccessController extends Controller
         $role = $role?->exists ? $role : new Role;
         $role->fill(['name' => $data['name'], 'permissions' => $permissions])->save();
 
-        return redirect()->route('roles.index', ['role' => $role->id])->with('status', 'Rol guardado.');
+        $destination = $actor->hasPermission('roles.edit') ? route('roles.edit', $role) : route('roles.index');
+
+        return redirect($destination)->with('status', 'Rol guardado.');
     }
 
     public function destroy(Request $request, Role $role)
