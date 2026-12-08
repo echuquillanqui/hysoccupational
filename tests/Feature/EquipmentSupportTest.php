@@ -47,6 +47,7 @@ class EquipmentSupportTest extends TestCase
         $this->get(route('equipment-support.index'))->assertOk()
             ->assertSee('Se generará al guardar')->assertDontSee('name="code"', false)
             ->assertSee('Personal encargado')->assertSee('Nueva área')
+            ->assertSee('data-width="100%"', false)
             ->assertDontSee('Área exclusiva de atenciones');
         $this->post(route('equipment-support.equipment.store'), [
             'name' => 'Laptop de recepción', 'category' => 'Computadora',
