@@ -40,7 +40,7 @@ class EquipmentSupportController extends Controller
         $rows = collect();
 
         if ($tab === 'equipment') {
-            $query = EquipmentAsset::query()->where('site_id', $site->id)->with(['workArea', 'responsibleUser'])->withCount('incidents');
+            $query = EquipmentAsset::query()->where('site_id', $site->id)->with(['equipmentArea', 'responsibleUser'])->withCount('incidents');
             if ($search !== '') {
                 $query->where(fn ($nested) => $nested->where('name', 'like', "%{$search}%")
                     ->orWhere('code', 'like', "%{$search}%")->orWhere('serial_number', 'like', "%{$search}%"));
@@ -71,7 +71,7 @@ class EquipmentSupportController extends Controller
         $categories = EquipmentCategory::query()->where('company_id', $site->company_id)->where('active', true)->orderBy('name')->get();
         $assets = EquipmentAsset::query()->where('site_id', $site->id)->where('active', true)->orderBy('name')->get();
         $users = $this->users($site->id);
-        $areas = DB::table('work_areas')->where('company_id', $site->company_id)->orderBy('name')->get(['id', 'name']);
+        $areas = DB::table('equipment_areas')->where('company_id', $site->company_id)->orderBy('name')->get(['id', 'name']);
         $stats = [
             'equipment' => EquipmentAsset::where('site_id', $site->id)->where('active', true)->count(),
             'faulty' => EquipmentAsset::where('site_id', $site->id)->whereIn('status', ['faulty', 'maintenance'])->count(),
@@ -164,7 +164,7 @@ class EquipmentSupportController extends Controller
             'brand' => ['nullable', 'string', 'max:100'], 'model' => ['nullable', 'string', 'max:120'],
             'serial_number' => ['nullable', 'string', 'max:120'], 'location' => ['nullable', 'string', 'max:160'],
             'responsible' => ['nullable', 'string', 'max:160'],
-            'work_area_id' => ['required', 'integer', Rule::exists('work_areas', 'id')->where('company_id', $site->company_id)],
+            'equipment_area_id' => ['required', 'integer', Rule::exists('equipment_areas', 'id')->where('company_id', $site->company_id)],
             'responsible_user_id' => ['required', 'integer'],
             'has_acquisition' => ['nullable', 'boolean'], 'acquisition_date' => ['nullable', 'required_if:has_acquisition,1', 'date_format:Y-m-d'],
             'has_warranty' => ['nullable', 'boolean'],
@@ -217,7 +217,7 @@ class EquipmentSupportController extends Controller
         $site = $this->site($request);
         $data = $request->validateWithBag('area', ['name' => ['required', 'string', 'max:120']]);
         $name = Str::squish($data['name']);
-        DB::table('work_areas')->updateOrInsert(
+        DB::table('equipment_areas')->updateOrInsert(
             ['company_id' => $site->company_id, 'normalized_name' => Str::lower($name)],
             ['name' => $name, 'updated_at' => now(), 'created_at' => now()]
         );

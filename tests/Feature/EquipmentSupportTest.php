@@ -38,15 +38,20 @@ class EquipmentSupportTest extends TestCase
         $this->post(route('equipment-support.categories.store'), ['name' => 'Equipo biomédico'])->assertRedirect();
         $this->assertDatabaseHas('equipment_categories', ['company_id' => $company->id, 'name' => 'Equipo biomédico']);
         $this->post(route('equipment-support.areas.store'), ['name' => 'Admisión'])->assertRedirect();
-        $areaId = DB::table('work_areas')->where('company_id', $company->id)->where('name', 'Admisión')->value('id');
+        $areaId = DB::table('equipment_areas')->where('company_id', $company->id)->where('name', 'Admisión')->value('id');
         $this->assertNotNull($areaId);
+        DB::table('work_areas')->insert([
+            'company_id' => $company->id, 'name' => 'Área exclusiva de atenciones',
+            'normalized_name' => 'área exclusiva de atenciones', 'created_at' => now(), 'updated_at' => now(),
+        ]);
         $this->get(route('equipment-support.index'))->assertOk()
             ->assertSee('Se generará al guardar')->assertDontSee('name="code"', false)
-            ->assertSee('Personal encargado')->assertSee('Nueva área');
+            ->assertSee('Personal encargado')->assertSee('Nueva área')
+            ->assertDontSee('Área exclusiva de atenciones');
         $this->post(route('equipment-support.equipment.store'), [
             'name' => 'Laptop de recepción', 'category' => 'Computadora',
             'brand' => 'Dell', 'model' => 'Latitude', 'status' => 'operational', 'active' => '1',
-            'work_area_id' => $areaId, 'responsible_user_id' => $user->id,
+            'equipment_area_id' => $areaId, 'responsible_user_id' => $user->id,
             'has_acquisition' => '1', 'acquisition_date' => '2026-12-01',
             'has_warranty' => '1', 'warranty_until' => '2027-12-01',
         ])->assertRedirect()->assertSessionHasNoErrors();
@@ -54,7 +59,7 @@ class EquipmentSupportTest extends TestCase
         $this->assertMatchesRegularExpression('/^EQ-\d{4}-\d{6}$/', $asset->code);
         $this->assertSame($site->name, $asset->location);
         $this->assertSame($user->name, $asset->responsible);
-        $this->assertSame($areaId, $asset->work_area_id);
+        $this->assertSame($areaId, $asset->equipment_area_id);
         $this->assertSame($user->id, $asset->responsible_user_id);
         $this->assertSame('2026-12-01', $asset->acquisition_date->toDateString());
         $this->assertSame('2027-12-01', $asset->warranty_until->toDateString());

@@ -65,7 +65,7 @@
                     <thead class="table-light"><tr><th>Código</th><th>Equipo</th><th>Área / ubicación</th><th>Personal encargado</th><th>Estado</th><th>Averías</th><th>Opciones</th></tr></thead>
                     <tbody>@forelse ($rows as $item)
                         <tr><td class="fw-semibold">{{ $item->code }}</td><th>{{ $item->name }}<small class="d-block fw-normal text-body-secondary">{{ $item->category }} · {{ trim($item->brand.' '.$item->model) ?: 'Sin marca/modelo' }}@if($item->serial_number) · S/N {{ $item->serial_number }}@endif</small></th>
-                        <td>{{ $item->workArea?->name ?: '—' }}<small class="d-block text-body-secondary">{{ $item->location ?: '—' }}</small></td><td>{{ $item->responsibleUser?->name ?: ($item->responsible ?: '—') }}</td>
+                        <td>{{ $item->equipmentArea?->name ?: '—' }}<small class="d-block text-body-secondary">{{ $item->location ?: '—' }}</small></td><td>{{ $item->responsibleUser?->name ?: ($item->responsible ?: '—') }}</td>
                         <td><span class="badge text-bg-{{ ['operational'=>'success','faulty'=>'danger','maintenance'=>'warning','retired'=>'secondary'][$item->status] ?? 'light' }}">{{ \App\Models\EquipmentAsset::STATUSES[$item->status] }}</span></td>
                         <td>{{ $item->incidents_count }}</td><td>@if($actor->hasPermission('equipment-support.edit'))<button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#equipment-{{ $item->id }}"><i class="fa-solid fa-pen me-1"></i>Editar</button>@endif</td></tr>
                     @empty<tr><td colspan="7" class="text-center text-body-secondary py-4">No se encontraron equipos en esta sede.</td></tr>@endforelse</tbody>
