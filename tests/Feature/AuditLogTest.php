@@ -43,7 +43,8 @@ class AuditLogTest extends TestCase
 
         $admin = User::factory()->create(['is_system_admin' => true]);
         $this->actingAs($admin)->get(route('audit.index'))->assertOk()->assertSee('Logística')->assertSee($user->name)
-            ->assertSee('Cambiar estado')->assertSee('Desde')->assertSee('Hasta')->assertDontSee('Fecha exacta');
+            ->assertSee('Cambiar estado')->assertSee('Desde')->assertSee('Hasta')->assertDontSee('Fecha exacta')
+            ->assertSee('data-catalog-picker', false)->assertSee('Todos los usuarios')->assertSee('Todos los módulos');
         $this->get(route('audit.index', ['from' => today('America/Lima')->toDateString()]))
             ->assertOk()->assertSee('name="to" value="'.today('America/Lima')->toDateString().'"', false);
         $this->getJson(route('audit.show', $log))->assertOk()->assertJsonPath('new_values.description', 'Paracetamol 1 g');

@@ -34,6 +34,9 @@
     width: auto !important;
 }
 
+.audit-filter-select > .bootstrap-select { width: 100% !important; }
+.audit-filter-select > .bootstrap-select > .dropdown-toggle { border-radius: .6rem; }
+
 .catalog-picker > .bootstrap-select > .dropdown-toggle {
     min-height: 2.6rem;
     padding-inline: .8rem;

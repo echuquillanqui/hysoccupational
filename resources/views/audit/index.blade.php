@@ -6,15 +6,14 @@
     <form class="card crm-filter-bar border-0 shadow-sm mb-3" method="GET" action="{{ route('audit.index') }}"
         x-data="{ apply() { this.$nextTick(() => this.$el.requestSubmit()) } }"
         @input.debounce.400ms="if (['search', 'text'].includes($event.target.type)) apply()" @change="apply()">
-        <div class="card-body row g-3 align-items-end">
-            <div class="col-lg-3"><label class="form-label" for="audit-q">Buscar</label><input id="audit-q" class="form-control" name="q" value="{{ request('q') }}" placeholder="Registro, descripción o IP"></div>
-            <div class="col-lg-2"><label class="form-label" for="audit-user">Usuario</label><select id="audit-user" class="form-select" name="user_id"><option value="">Todos</option>@foreach($users as $user)<option value="{{ $user->id }}" @selected((string)request('user_id') === (string)$user->id)>{{ $user->name }}</option>@endforeach</select></div>
-            <div class="col-lg-2"><label class="form-label" for="audit-module">Módulo</label><select id="audit-module" class="form-select" name="module"><option value="">Todos</option>@foreach($modules as $module)<option @selected(request('module') === $module)>{{ $module }}</option>@endforeach</select></div>
-            <div class="col-lg-2"><label class="form-label" for="audit-action">Acción</label><select id="audit-action" class="form-select" name="action"><option value="">Todas</option>@foreach($actions as $value => $label)<option value="{{ $value }}" @selected(request('action') === $value)>{{ $label }}</option>@endforeach</select></div>
-            <div class="col-lg-3 d-flex align-items-end"><a class="btn btn-outline-secondary" href="{{ route('audit.index') }}"><i class="fa-solid fa-eraser me-1"></i>Limpiar filtros</a></div>
-            <div class="col-md-3"><label class="form-label" for="audit-from">Desde</label><input id="audit-from" class="form-control" type="date" name="from" value="{{ request('from') }}"></div>
-            <div class="col-md-3"><label class="form-label" for="audit-to">Hasta</label><input id="audit-to" class="form-control" type="date" name="to" value="{{ request('to') }}"></div>
-            <div class="col-md-6"><p class="form-text mb-2">Selecciona una sola fecha para ver ese día, o usa ambas fechas para consultar un rango.</p></div>
+        <div class="card-body d-flex flex-nowrap gap-2 align-items-end overflow-auto">
+            <div class="flex-grow-1" style="min-width: 190px"><label class="form-label" for="audit-q">Buscar</label><input id="audit-q" class="form-control" name="q" value="{{ request('q') }}" placeholder="Registro, descripción o IP"></div>
+            <div class="catalog-picker audit-filter-select" style="min-width: 190px"><label class="form-label" for="audit-user">Usuario</label><select id="audit-user" class="form-select" name="user_id" data-catalog-picker title="Todos los usuarios"><option value="">Todos los usuarios</option>@foreach($users as $user)<option value="{{ $user->id }}" @selected((string)request('user_id') === (string)$user->id)>{{ $user->name }}</option>@endforeach</select></div>
+            <div class="catalog-picker audit-filter-select" style="min-width: 180px"><label class="form-label" for="audit-module">Módulo</label><select id="audit-module" class="form-select" name="module" data-catalog-picker title="Todos los módulos"><option value="">Todos los módulos</option>@foreach($modules as $module)<option @selected(request('module') === $module)>{{ $module }}</option>@endforeach</select></div>
+            <div class="catalog-picker audit-filter-select" style="min-width: 170px"><label class="form-label" for="audit-action">Acción</label><select id="audit-action" class="form-select" name="action" data-catalog-picker title="Todas las acciones"><option value="">Todas las acciones</option>@foreach($actions as $value => $label)<option value="{{ $value }}" @selected(request('action') === $value)>{{ $label }}</option>@endforeach</select></div>
+            <div style="min-width: 145px"><label class="form-label" for="audit-from">Desde</label><input id="audit-from" class="form-control" type="date" name="from" value="{{ request('from') }}"></div>
+            <div style="min-width: 145px"><label class="form-label" for="audit-to">Hasta</label><input id="audit-to" class="form-control" type="date" name="to" value="{{ request('to') }}"></div>
+            <a class="btn btn-outline-secondary flex-shrink-0" href="{{ route('audit.index') }}" title="Limpiar filtros" aria-label="Limpiar filtros"><i class="fa-solid fa-eraser"></i></a>
         </div>
     </form>
     <section class="card border-0 shadow-sm overflow-hidden">
