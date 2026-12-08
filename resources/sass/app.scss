@@ -165,7 +165,7 @@ body.cork-light {
 .crm-sidebar.is-expanded { width: 16rem; }
 .crm-sidebar.is-expanded #crm-nav { overflow-y: auto; }
 .crm-main { min-width: 0; background: #f1f2f3; }
-.crm-content { padding-block: .85rem 1.5rem; }
+.crm-content { padding-block: .85rem 8rem; }
 .crm-content > .container {
     max-width: none;
     --bs-gutter-x: clamp(1rem, 2.4vw, 2.75rem);

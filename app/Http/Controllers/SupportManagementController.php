@@ -131,8 +131,9 @@ class SupportManagementController extends Controller
 
         $tickets = $query->whereIn('status', ['open', 'in_progress', 'waiting'])->latest('updated_at')->get();
 
-        return response()->json(['conversations' => $tickets->map(fn ($ticket) => [
+        $conversations = $tickets->map(fn ($ticket) => [
             'id' => $ticket->id,
+            'conversation_key' => 'system-'.$ticket->id,
             'reference' => sprintf('ST-%06d', $ticket->id),
             'subject' => $ticket->subject,
             'company' => $ticket->company->legal_name,
@@ -141,7 +142,27 @@ class SupportManagementController extends Controller
             'status_label' => ['open' => 'Abierto', 'in_progress' => 'En progreso', 'waiting' => 'En espera'][$ticket->status],
             'unread' => $ticket->unread,
             'messages_url' => route('support.messages.index', $ticket, false),
-        ])]);
+            'updated_at' => $ticket->updated_at,
+        ]);
+
+        $incidents = EquipmentIncident::query()->with(['asset.site.company', 'creator'])
+            ->whereIn('status', ['open', 'assigned', 'in_progress', 'waiting'])
+            ->when(! $request->user()->is_system_admin, fn ($query) => $query->where('created_by', $request->user()->id))
+            ->latest('updated_at')->get()->map(fn ($incident) => [
+                'id' => $incident->id,
+                'conversation_key' => 'equipment-'.$incident->id,
+                'reference' => sprintf('AV-%06d', $incident->id),
+                'subject' => $incident->subject,
+                'company' => $incident->asset->site->company->legal_name,
+                'requester' => $incident->creator?->name,
+                'status' => $incident->status,
+                'status_label' => EquipmentIncident::STATUSES[$incident->status],
+                'unread' => 0,
+                'messages_url' => route('support.incident-messages.index', $incident, false),
+                'updated_at' => $incident->updated_at,
+            ]);
+
+        return response()->json(['conversations' => $conversations->concat($incidents)->sortByDesc('updated_at')->values()]);
     }
 
     public function messages(Request $request, SupportTicket $ticket)
@@ -161,6 +182,39 @@ class SupportManagementController extends Controller
             'can_send' => ! in_array($ticket->status, ['resolved', 'closed', 'cancelled'], true),
             'unread' => $ticket->messages()->where('user_id', '!=', $request->user()->id)->whereNull('read_at')->count(),
         ]);
+    }
+
+    public function incidentMessages(Request $request, EquipmentIncident $incident)
+    {
+        $this->authorizeIncidentConversation($request, $incident);
+        $comments = $incident->comments()->with('user')
+            ->when(! $request->user()->is_system_admin, fn ($query) => $query->where('is_internal', false))->get();
+
+        return response()->json([
+            'messages' => $comments->map(fn ($comment) => [
+                'id' => $comment->id, 'author' => $comment->user->name, 'message' => $comment->message,
+                'mine' => $comment->user_id === $request->user()->id, 'read' => true,
+                'time' => $comment->created_at->setTimezone('America/Lima')->format('d/m/Y H:i'),
+            ]),
+            'can_send' => ! in_array($incident->status, ['resolved', 'closed', 'cancelled'], true),
+            'unread' => 0,
+        ]);
+    }
+
+    public function addIncidentMessage(Request $request, EquipmentIncident $incident)
+    {
+        $this->authorizeIncidentConversation($request, $incident);
+        abort_if(in_array($incident->status, ['resolved', 'closed', 'cancelled'], true), 409, 'La avería está finalizada.');
+        $data = $request->validate(['message' => ['required', 'string', 'max:5000']]);
+        $incident->comments()->create([
+            'user_id' => $request->user()->id,
+            'message' => trim($data['message']), 'is_internal' => false,
+        ]);
+        $incident->touch();
+
+        return $request->expectsJson()
+            ? response()->json(['message' => 'Respuesta registrada.'], 201)
+            : back()->with('status', 'Respuesta registrada.');
     }
 
     public function index(Request $request)
@@ -337,5 +391,10 @@ class SupportManagementController extends Controller
     private function authorizeConversation(Request $request, SupportTicket $ticket): void
     {
         abort_unless($request->user()->is_system_admin || (int) $ticket->created_by === (int) $request->user()->id, 403);
+    }
+
+    private function authorizeIncidentConversation(Request $request, EquipmentIncident $incident): void
+    {
+        abort_unless($request->user()->is_system_admin || (int) $incident->created_by === (int) $request->user()->id, 403);
     }
 }

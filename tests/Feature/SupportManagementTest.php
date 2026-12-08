@@ -124,6 +124,14 @@ class SupportManagementTest extends TestCase
         $this->assertSame('faulty', $asset->fresh()->status);
         $this->get(route('support.portal'))->assertOk()->assertSee('ST-000001')->assertSee('AV-000001')->assertSee('Laptop no enciende');
         $this->get(route('equipment-support.show', $incident))->assertOk()->assertSee('No responde al botón de encendido.');
+        $this->getJson(route('support.conversations'))->assertOk()
+            ->assertJsonFragment(['conversation_key' => 'equipment-'.$incident->id, 'reference' => 'AV-000001']);
+        $this->getJson(route('support.incident-messages.index', $incident))->assertOk()->assertJsonCount(1, 'messages');
+        $this->postJson(route('support.incident-messages.store', $incident), ['message' => 'El equipo sigue sin encender.'])
+            ->assertCreated();
+        $this->assertDatabaseHas('equipment_incident_comments', [
+            'equipment_incident_id' => $incident->id, 'user_id' => $user->id, 'message' => 'El equipo sigue sin encender.',
+        ]);
         $this->get(route('equipment-support.index'))->assertForbidden();
         $other = User::factory()->create();
         $this->actingAs($other)->post(route('support.messages.store', $ticket), ['message' => 'Mensaje ajeno.'])->assertForbidden();

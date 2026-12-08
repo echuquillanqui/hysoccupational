@@ -13,7 +13,7 @@ class EquipmentAsset extends Model
     ];
 
     protected $fillable = [
-        'code', 'name', 'category', 'brand', 'model', 'serial_number', 'location', 'responsible',
+        'code', 'work_area_id', 'responsible_user_id', 'name', 'category', 'brand', 'model', 'serial_number', 'location', 'responsible',
         'acquisition_date', 'warranty_until', 'status', 'notes', 'active',
     ];
 
@@ -27,5 +27,15 @@ class EquipmentAsset extends Model
     public function incidents(): HasMany
     {
         return $this->hasMany(EquipmentIncident::class);
+    }
+
+    public function workArea(): BelongsTo
+    {
+        return $this->belongsTo(WorkArea::class);
+    }
+
+    public function responsibleUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsible_user_id');
     }
 }

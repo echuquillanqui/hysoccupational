@@ -11,6 +11,7 @@ use Database\Seeders\EquipmentSupportSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class EquipmentSupportTest extends TestCase
@@ -36,9 +37,17 @@ class EquipmentSupportTest extends TestCase
         $this->assertStringContainsString('/soporte/equipos', route('equipment-support.index'));
         $this->post(route('equipment-support.categories.store'), ['name' => 'Equipo biomédico'])->assertRedirect();
         $this->assertDatabaseHas('equipment_categories', ['company_id' => $company->id, 'name' => 'Equipo biomédico']);
+        $areaId = DB::table('work_areas')->insertGetId([
+            'company_id' => $company->id, 'name' => 'Admisión', 'normalized_name' => 'admisión',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->get(route('equipment-support.index'))->assertOk()
+            ->assertSee('Se generará al guardar')->assertSee('readonly', false)
+            ->assertSee('Personal encargado');
         $this->post(route('equipment-support.equipment.store'), [
             'name' => 'Laptop de recepción', 'category' => 'Computadora',
             'brand' => 'Dell', 'model' => 'Latitude', 'status' => 'operational', 'active' => '1',
+            'work_area_id' => $areaId, 'responsible_user_id' => $user->id,
             'has_acquisition' => '1', 'acquisition_date' => '2026-12-01',
             'has_warranty' => '1', 'warranty_until' => '2027-12-01',
         ])->assertRedirect()->assertSessionHasNoErrors();
@@ -46,6 +55,8 @@ class EquipmentSupportTest extends TestCase
         $this->assertMatchesRegularExpression('/^EQ-\d{4}-\d{6}$/', $asset->code);
         $this->assertSame($site->name, $asset->location);
         $this->assertSame($user->name, $asset->responsible);
+        $this->assertSame($areaId, $asset->work_area_id);
+        $this->assertSame($user->id, $asset->responsible_user_id);
         $this->assertSame('2026-12-01', $asset->acquisition_date->toDateString());
         $this->assertSame('2027-12-01', $asset->warranty_until->toDateString());
         $type = $company->getConnection()->table('equipment_case_types')->where('company_id', $company->id)->first();

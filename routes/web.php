@@ -110,6 +110,8 @@ Route::middleware('auth')->prefix('soporte')->name('support.')->group(function (
     Route::post('tickets', [SupportManagementController::class, 'requestTicket'])->name('request');
     Route::get('tickets/{ticket}/mensajes', [SupportManagementController::class, 'messages'])->name('messages.index');
     Route::post('tickets/{ticket}/mensajes', [SupportManagementController::class, 'addMessage'])->name('messages.store');
+    Route::get('averias/{incident}/mensajes', [SupportManagementController::class, 'incidentMessages'])->name('incident-messages.index');
+    Route::post('averias/{incident}/mensajes', [SupportManagementController::class, 'addIncidentMessage'])->name('incident-messages.store');
 });
 
 Route::middleware(['auth', RequirePermission::class.':patients.view'])->prefix('atenciones/pacientes')->name('patients.')->group(function () {

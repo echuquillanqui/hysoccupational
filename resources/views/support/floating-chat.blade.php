@@ -1,10 +1,12 @@
 <div class="authorization-chat support-chat" x-data="{
     panel: false, conversations: [], selected: null, messages: [], text: '', canSend: false,
     loading: false, sending: false, failed: '', listTimer: null, chatTimer: null,
-    initial: Number(new URLSearchParams(window.location.search).get('ticket') || 0),
+    initial: new URLSearchParams(window.location.search).get('incident')
+        ? 'equipment-' + new URLSearchParams(window.location.search).get('incident')
+        : (new URLSearchParams(window.location.search).get('ticket') ? 'system-' + new URLSearchParams(window.location.search).get('ticket') : ''),
     listEndpoint: @js(route('support.conversations', [], false)),
     get totalUnread() { return this.conversations.reduce((total, item) => total + Number(item.unread || 0), 0) },
-    get current() { return this.conversations.find(item => item.id === this.selected) },
+    get current() { return this.conversations.find(item => item.conversation_key === this.selected) },
     async loadConversations(openInitial = false) {
         try {
             const response = await fetch(this.listEndpoint, { headers: { Accept: 'application/json' } });
@@ -12,7 +14,7 @@
             this.conversations = (await response.json()).conversations;
             if (this.selected && !this.current) this.closeConversation();
             if (openInitial && this.initial) {
-                const item = this.conversations.find(ticket => ticket.id === this.initial);
+                const item = this.conversations.find(ticket => ticket.conversation_key === this.initial);
                 if (item) { this.panel = true; await this.openConversation(item); }
                 this.initial = 0;
             }
@@ -20,7 +22,7 @@
         } catch (error) { this.failed = error.message; }
     },
     async openConversation(item) {
-        this.selected = item.id; this.messages = [];
+        this.selected = item.conversation_key; this.messages = [];
         await this.loadMessages(true);
         clearInterval(this.chatTimer);
         this.chatTimer = setInterval(() => this.loadMessages(true), 8000);
@@ -64,7 +66,7 @@
                 <p class="small text-danger p-3 mb-0" x-show="failed" x-text="failed"></p>
                 <p class="small text-body-secondary text-center p-4 mb-0" x-show="!conversations.length && !failed">No hay tickets activos.</p>
                 <div class="list-group list-group-flush">
-                    <template x-for="item in conversations" :key="item.id">
+                    <template x-for="item in conversations" :key="item.conversation_key">
                         <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2 py-3" @click="openConversation(item)">
                             <span class="authorization-chat-reference"><i class="fa-solid fa-headset"></i></span>
                             <span class="min-w-0 text-start flex-grow-1"><strong class="d-block" x-text="item.reference + ' · ' + item.subject"></strong><small class="text-body-secondary d-block text-truncate" x-text="item.company + ' · ' + item.requester"></small><span class="badge text-bg-info mt-1" x-text="item.status_label"></span></span>
