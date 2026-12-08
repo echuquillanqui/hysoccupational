@@ -159,6 +159,8 @@ Route::middleware(['auth', RequireSystemAdmin::class])
             ->middleware(RequirePermission::class.':equipment-support.edit')->name('equipment.update');
         Route::post('categorias', [EquipmentSupportController::class, 'saveCategory'])
             ->middleware(RequirePermission::class.':equipment-support.create,equipment-support.edit')->name('categories.store');
+        Route::post('areas', [EquipmentSupportController::class, 'saveArea'])
+            ->middleware(RequirePermission::class.':equipment-support.create,equipment-support.edit')->name('areas.store');
         Route::post('tipos', [EquipmentSupportController::class, 'saveType'])
             ->middleware(RequirePermission::class.':equipment-support.types')->name('types.store');
         Route::put('tipos/{type}', [EquipmentSupportController::class, 'saveType'])

@@ -212,6 +212,20 @@ class EquipmentSupportController extends Controller
             ->with('status', 'Categoría disponible para registrar equipos.');
     }
 
+    public function saveArea(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validateWithBag('area', ['name' => ['required', 'string', 'max:120']]);
+        $name = Str::squish($data['name']);
+        DB::table('work_areas')->updateOrInsert(
+            ['company_id' => $site->company_id, 'normalized_name' => Str::lower($name)],
+            ['name' => $name, 'updated_at' => now(), 'created_at' => now()]
+        );
+
+        return redirect()->route('equipment-support.index', ['tab' => 'equipment'])
+            ->with('status', 'Área disponible para asignar equipos.');
+    }
+
     public function saveType(Request $request, ?EquipmentCaseType $type = null)
     {
         $site = $this->site($request);

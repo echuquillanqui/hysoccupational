@@ -37,13 +37,12 @@ class EquipmentSupportTest extends TestCase
         $this->assertStringContainsString('/soporte/equipos', route('equipment-support.index'));
         $this->post(route('equipment-support.categories.store'), ['name' => 'Equipo biomédico'])->assertRedirect();
         $this->assertDatabaseHas('equipment_categories', ['company_id' => $company->id, 'name' => 'Equipo biomédico']);
-        $areaId = DB::table('work_areas')->insertGetId([
-            'company_id' => $company->id, 'name' => 'Admisión', 'normalized_name' => 'admisión',
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $this->post(route('equipment-support.areas.store'), ['name' => 'Admisión'])->assertRedirect();
+        $areaId = DB::table('work_areas')->where('company_id', $company->id)->where('name', 'Admisión')->value('id');
+        $this->assertNotNull($areaId);
         $this->get(route('equipment-support.index'))->assertOk()
             ->assertSee('Se generará al guardar')->assertDontSee('name="code"', false)
-            ->assertSee('Personal encargado');
+            ->assertSee('Personal encargado')->assertSee('Nueva área');
         $this->post(route('equipment-support.equipment.store'), [
             'name' => 'Laptop de recepción', 'category' => 'Computadora',
             'brand' => 'Dell', 'model' => 'Latitude', 'status' => 'operational', 'active' => '1',
