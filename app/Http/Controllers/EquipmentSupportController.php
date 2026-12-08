@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\EquipmentAsset;
 use App\Models\EquipmentCaseType;
+use App\Models\EquipmentCategory;
 use App\Models\EquipmentIncident;
 use App\Models\EquipmentIncidentComment;
 use App\Models\User;
@@ -67,6 +68,7 @@ class EquipmentSupportController extends Controller
         }
 
         $types = EquipmentCaseType::query()->where('company_id', $site->company_id)->where('active', true)->orderBy('name')->get();
+        $categories = EquipmentCategory::query()->where('company_id', $site->company_id)->where('active', true)->orderBy('name')->get();
         $assets = EquipmentAsset::query()->where('site_id', $site->id)->where('active', true)->orderBy('name')->get();
         $users = $this->users($site->id);
         $stats = [
@@ -77,7 +79,7 @@ class EquipmentSupportController extends Controller
         ];
 
         return view('equipment-support.index', compact(
-            'site', 'tab', 'search', 'status', 'priority', 'dates', 'rows', 'types', 'assets', 'users', 'stats'
+            'site', 'tab', 'search', 'status', 'priority', 'dates', 'rows', 'types', 'categories', 'assets', 'users', 'stats'
         ));
     }
 
@@ -156,27 +158,54 @@ class EquipmentSupportController extends Controller
             $this->authorizeAsset($site->id, $asset);
         }
         $data = $request->validateWithBag('equipment', [
-            'code' => ['required', 'string', 'max:40', Rule::unique('equipment_assets')->where('site_id', $site->id)->ignore($asset->id)],
             'name' => ['required', 'string', 'max:160'],
-            'category' => ['required', 'string', 'max:100'],
+            'category' => ['required', 'string', 'max:100', Rule::exists('equipment_categories', 'name')->where('company_id', $site->company_id)->where('active', true)],
             'brand' => ['nullable', 'string', 'max:100'], 'model' => ['nullable', 'string', 'max:120'],
             'serial_number' => ['nullable', 'string', 'max:120'], 'location' => ['nullable', 'string', 'max:160'],
             'responsible' => ['nullable', 'string', 'max:160'],
-            'acquisition_date' => ['nullable', 'date_format:Y-m-d'],
-            'warranty_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:acquisition_date'],
+            'has_acquisition' => ['nullable', 'boolean'], 'acquisition_date' => ['nullable', 'required_if:has_acquisition,1', 'date_format:Y-m-d'],
+            'has_warranty' => ['nullable', 'boolean'],
+            'warranty_until' => ['nullable', 'required_if:has_warranty,1', 'date_format:Y-m-d', 'after_or_equal:today'],
             'status' => ['required', Rule::in(array_keys(EquipmentAsset::STATUSES))],
             'notes' => ['nullable', 'string', 'max:5000'], 'active' => ['nullable', 'boolean'],
         ]);
-        $data['code'] = Str::upper(Str::squish($data['code']));
         $data['active'] = $request->boolean('active', true);
+        $data['acquisition_date'] = $request->boolean('has_acquisition') ? ($data['acquisition_date'] ?? null) : null;
+        $data['warranty_until'] = $request->boolean('has_warranty') ? ($data['warranty_until'] ?? null) : null;
+        $data['location'] = $site->name;
+        $data['responsible'] = $request->user()->name;
+        unset($data['has_acquisition'], $data['has_warranty']);
         $asset->fill($data);
         if (! $asset->exists) {
-            $asset->forceFill(['site_id' => $site->id, 'created_by' => $request->user()->id]);
+            DB::transaction(function () use ($asset, $site, $request) {
+                DB::table('sites')->where('id', $site->id)->lockForUpdate()->first();
+                $asset->forceFill([
+                    'site_id' => $site->id, 'created_by' => $request->user()->id,
+                    'code' => 'AUTO-'.Str::ulid(), 'location' => $site->name, 'responsible' => $request->user()->name,
+                ])->save();
+                $asset->forceFill(['code' => sprintf('EQ-%04d-%06d', $site->id, $asset->id)])->save();
+            }, 3);
+        } else {
+            $asset->save();
         }
-        $asset->save();
 
         return redirect()->route('equipment-support.index', ['tab' => 'equipment'])
             ->with('status', $asset->wasRecentlyCreated ? 'Equipo registrado.' : 'Equipo actualizado.');
+    }
+
+    public function saveCategory(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validateWithBag('category', ['name' => ['required', 'string', 'max:100']]);
+        $name = Str::squish($data['name']);
+        $normalized = Str::lower($name);
+        EquipmentCategory::updateOrCreate(
+            ['company_id' => $site->company_id, 'normalized_name' => $normalized],
+            ['name' => $name, 'active' => true]
+        );
+
+        return redirect()->route('equipment-support.index', ['tab' => 'equipment'])
+            ->with('status', 'Categoría disponible para registrar equipos.');
     }
 
     public function saveType(Request $request, ?EquipmentCaseType $type = null)

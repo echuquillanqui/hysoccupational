@@ -34,11 +34,20 @@ class EquipmentSupportTest extends TestCase
 
         $this->actingAs($user)->post(route('work-site.select'), ['site_id' => $site->id])->assertRedirect(route('home'));
         $this->assertStringContainsString('/soporte/equipos', route('equipment-support.index'));
+        $this->post(route('equipment-support.categories.store'), ['name' => 'Equipo biomédico'])->assertRedirect();
+        $this->assertDatabaseHas('equipment_categories', ['company_id' => $company->id, 'name' => 'Equipo biomédico']);
         $this->post(route('equipment-support.equipment.store'), [
-            'code' => 'EQ-001', 'name' => 'Laptop de recepción', 'category' => 'Computadora',
+            'name' => 'Laptop de recepción', 'category' => 'Computadora',
             'brand' => 'Dell', 'model' => 'Latitude', 'status' => 'operational', 'active' => '1',
+            'has_acquisition' => '1', 'acquisition_date' => '2026-12-01',
+            'has_warranty' => '1', 'warranty_until' => '2027-12-01',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $asset = EquipmentAsset::sole();
+        $this->assertMatchesRegularExpression('/^EQ-\d{4}-\d{6}$/', $asset->code);
+        $this->assertSame($site->name, $asset->location);
+        $this->assertSame($user->name, $asset->responsible);
+        $this->assertSame('2026-12-01', $asset->acquisition_date->toDateString());
+        $this->assertSame('2027-12-01', $asset->warranty_until->toDateString());
         $type = $company->getConnection()->table('equipment_case_types')->where('company_id', $company->id)->first();
 
         $this->post(route('equipment-support.incidents.store'), [

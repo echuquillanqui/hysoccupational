@@ -9,6 +9,11 @@ use Illuminate\Support\Str;
 
 class EquipmentSupportSeeder extends Seeder
 {
+    private const CATEGORIES = [
+        'Computadora', 'Laptop', 'Impresora', 'Monitor', 'Redes y comunicaciones',
+        'Equipo médico', 'Equipo de laboratorio', 'Mobiliario técnico', 'Otro',
+    ];
+
     private const TYPES = [
         ['Falla de hardware', 'Daño o funcionamiento anormal de componentes físicos.'],
         ['Falla de software', 'Errores de sistema operativo, aplicaciones o configuración.'],
@@ -24,6 +29,12 @@ class EquipmentSupportSeeder extends Seeder
     {
         $now = now();
         foreach (DB::table('companies')->pluck('id') as $companyId) {
+            foreach (self::CATEGORIES as $name) {
+                DB::table('equipment_categories')->upsert([[
+                    'company_id' => $companyId, 'name' => $name, 'normalized_name' => Str::lower($name),
+                    'active' => true, 'created_at' => $now, 'updated_at' => $now,
+                ]], ['company_id', 'normalized_name'], ['name', 'active', 'updated_at']);
+            }
             foreach (self::TYPES as [$name, $description]) {
                 DB::table('equipment_case_types')->upsert([[
                     'company_id' => $companyId, 'name' => $name, 'normalized_name' => Str::lower($name),

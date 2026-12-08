@@ -9,6 +9,9 @@
             @if ($actor->hasPermission('equipment-support.create'))
                 <button class="btn btn-info" data-bs-toggle="modal" data-bs-target="#equipment-new"><i class="fa-solid fa-computer me-1"></i>Nuevo equipo</button>
             @endif
+            @if ($actor->hasAnyPermission('equipment-support.create', 'equipment-support.edit'))
+                <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#category-new"><i class="fa-solid fa-tag me-1"></i>Nueva categoría</button>
+            @endif
             @if ($actor->hasPermission('equipment-support.report'))
                 <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#incident-new"><i class="fa-solid fa-triangle-exclamation me-1"></i>Reportar avería</button>
             @endif
@@ -86,6 +89,9 @@
 
     @if ($actor->hasPermission('equipment-support.create'))
         @include('equipment-support.partials.equipment-modal', ['item' => null])
+    @endif
+    @if ($actor->hasAnyPermission('equipment-support.create', 'equipment-support.edit'))
+        @include('equipment-support.partials.category-modal')
     @endif
     @if ($tab === 'equipment' && $actor->hasPermission('equipment-support.edit'))
         @foreach($rows as $item) @include('equipment-support.partials.equipment-modal') @endforeach
