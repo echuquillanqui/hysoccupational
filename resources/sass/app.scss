@@ -410,6 +410,8 @@ body.cork-light {
     overflow-x: hidden;
     overflow-y: auto;
     flex: 1 1 auto;
+    align-content: start;
+    grid-auto-rows: max-content;
 }
 .authorization-chat-panel .list-group,
 .authorization-chat-panel .list-group-item,
@@ -426,7 +428,7 @@ body.cork-light {
     color: #4361ee;
     background: #eef2ff;
 }
-.authorization-chat-message { min-width: 0; max-width: 85%; overflow-wrap: anywhere; }
+.authorization-chat-message { min-width: 0; max-width: 85%; height: max-content; align-self: start; overflow-wrap: anywhere; }
 .authorization-chat-message.is-mine { justify-self: end; }
 .authorization-chat.support-chat { bottom: 6rem; }
 [data-bs-theme='dark'] .authorization-chat-reference { color: #9cadff; background: #1c2942; }
