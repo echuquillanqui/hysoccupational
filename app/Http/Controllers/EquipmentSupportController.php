@@ -310,7 +310,7 @@ class EquipmentSupportController extends Controller
             ]);
             $hasOtherOpenIncidents = EquipmentIncident::where('equipment_asset_id', $incident->equipment_asset_id)
                 ->whereKeyNot($incident->id)->whereNotIn('status', ['resolved', 'closed', 'cancelled'])->exists();
-            if ($final && ! $hasOtherOpenIncidents && $incident->asset->status === 'faulty') {
+            if ($final && ! $hasOtherOpenIncidents && in_array($incident->asset->status, ['faulty', 'maintenance'], true)) {
                 $incident->asset->update(['status' => 'operational']);
             } elseif (! $final && $incident->asset->status === 'operational') {
                 $incident->asset->update(['status' => 'faulty']);

@@ -74,6 +74,14 @@ class EquipmentSupportTest extends TestCase
         $this->assertSame('operational', $asset->fresh()->status);
         $this->assertDatabaseHas('equipment_incidents', ['id' => $incident->id, 'status' => 'resolved', 'cost' => '150.00']);
 
+        $asset->update(['status' => 'maintenance']);
+        $this->patch(route('equipment-support.incidents.update', $incident), [
+            'status' => 'closed', 'assigned_to' => $user->id,
+            'resolution' => 'Se verificó el funcionamiento y se cerró definitivamente.', 'cost' => '150.00',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('operational', $asset->fresh()->status);
+        $this->assertDatabaseHas('equipment_incidents', ['id' => $incident->id, 'status' => 'closed']);
+
         $this->post(route('work-site.select'), ['site_id' => $other->id])->assertRedirect(route('home'));
         $this->get(route('equipment-support.index'))->assertOk()->assertDontSee('Laptop de recepción');
         $this->get(route('equipment-support.show', $incident))->assertNotFound();
