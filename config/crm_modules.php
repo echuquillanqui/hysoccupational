@@ -63,6 +63,7 @@ return [
     'seguridad' => [
         'label' => 'Seguridad ocupacional',
         'icon' => 'fa-helmet-safety',
+        'links' => [['equipment-support.index', 'equipment-support.view', 'Equipos y averías']],
         'planned' => ['Checklist preuso de ambulancia', 'Órdenes de trabajo', 'IPERC continuo', 'Capacitaciones y registro de asistencia'],
     ],
 ];

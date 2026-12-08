@@ -1,0 +1,7 @@
+@php($editing = isset($item) && $item)
+<div class="modal fade" id="type-{{ $editing ? $item->id : 'new' }}" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><form class="modal-content" method="POST" action="{{ $editing ? route('equipment-support.types.update',$item) : route('equipment-support.types.store') }}">
+    @csrf @if($editing) @method('PUT') @endif
+    <div class="modal-header"><h2 class="modal-title h5">{{ $editing ? 'Editar tipo' : 'Nuevo tipo de caso' }}</h2><button class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+    <div class="modal-body"><label class="form-label">Nombre *</label><input class="form-control mb-3" name="name" required maxlength="120" value="{{ old('name',$item->name ?? '') }}"><label class="form-label">Descripción</label><textarea class="form-control mb-3" name="description" maxlength="250">{{ old('description',$item->description ?? '') }}</textarea><input type="hidden" name="active" value="0"><div class="form-check"><input class="form-check-input" type="checkbox" name="active" value="1" id="type-active-{{ $editing ? $item->id : 'new' }}" @checked(old('active',$item->active ?? true))><label class="form-check-label" for="type-active-{{ $editing ? $item->id : 'new' }}">Activo</label></div></div>
+    <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div>
+</form></div></div>

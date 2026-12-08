@@ -1,0 +1,71 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\EquipmentAsset;
+use App\Models\EquipmentIncident;
+use App\Models\Role;
+use App\Models\User;
+use Database\Seeders\EquipmentSupportSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class EquipmentSupportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_equipment_fault_workflow_is_isolated_by_work_site(): void
+    {
+        Storage::fake('local');
+        $company = Company::create(['ruc' => '20123456789', 'legal_name' => 'Empresa']);
+        $site = $company->sites()->create(['name' => 'Sede principal']);
+        $other = $company->sites()->create(['name' => 'Sede secundaria']);
+        $role = Role::create(['name' => 'Mantenimiento', 'permissions' => [
+            'equipment-support.view', 'equipment-support.create', 'equipment-support.edit',
+            'equipment-support.report', 'equipment-support.manage', 'equipment-support.comment', 'equipment-support.types',
+            'equipment-support.export',
+        ]]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $user->sites()->attach([$site->id, $other->id]);
+        $this->seed(EquipmentSupportSeeder::class);
+
+        $this->actingAs($user)->post(route('work-site.select'), ['site_id' => $site->id])->assertRedirect(route('home'));
+        $this->post(route('equipment-support.equipment.store'), [
+            'code' => 'EQ-001', 'name' => 'Laptop de recepción', 'category' => 'Computadora',
+            'brand' => 'Dell', 'model' => 'Latitude', 'status' => 'operational', 'active' => '1',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $asset = EquipmentAsset::sole();
+        $type = $company->getConnection()->table('equipment_case_types')->where('company_id', $company->id)->first();
+
+        $this->post(route('equipment-support.incidents.store'), [
+            'equipment_asset_id' => $asset->id, 'equipment_case_type_id' => $type->id,
+            'subject' => 'No enciende', 'description' => 'El equipo dejó de encender.', 'priority' => 'high',
+            'assigned_to' => $user->id, 'attachment' => UploadedFile::fake()->create('evidencia.pdf', 20, 'application/pdf'),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $incident = EquipmentIncident::sole();
+        $this->assertSame('faulty', $asset->fresh()->status);
+        $this->assertSame('assigned', $incident->status);
+        $comment = $incident->comments()->sole();
+        Storage::disk('local')->assertExists($comment->attachment_path);
+
+        $this->get(route('equipment-support.show', $incident))->assertOk()->assertSee('No enciende')->assertSee('Laptop de recepción');
+        $this->get(route('equipment-support.export', ['format' => 'xlsx', 'tab' => 'incidents']))
+            ->assertOk()->assertDownload('averias.xlsx');
+        $this->get(route('equipment-support.export', ['format' => 'pdf', 'tab' => 'equipment']))
+            ->assertOk()->assertDownload('equipos.pdf');
+        $this->post(route('equipment-support.comments.store', $incident), ['message' => 'Se cambió la fuente de poder.'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->patch(route('equipment-support.incidents.update', $incident), [
+            'status' => 'resolved', 'assigned_to' => $user->id, 'resolution' => 'Fuente reemplazada y pruebas correctas.', 'cost' => '150.00',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('operational', $asset->fresh()->status);
+        $this->assertDatabaseHas('equipment_incidents', ['id' => $incident->id, 'status' => 'resolved', 'cost' => '150.00']);
+
+        $this->post(route('work-site.select'), ['site_id' => $other->id])->assertRedirect(route('home'));
+        $this->get(route('equipment-support.index'))->assertOk()->assertDontSee('Laptop de recepción');
+        $this->get(route('equipment-support.show', $incident))->assertNotFound();
+    }
+}

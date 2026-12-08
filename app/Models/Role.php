@@ -20,6 +20,12 @@ class Role extends Model
         'Autorizaciones' => ['view' => 'authorizations.view', 'approve' => 'authorizations.approve'],
         'Valorización de atenciones' => ['view' => 'valuation.attentions.view'],
         'Soporte técnico' => ['request' => 'support.request'],
+        'Equipos y averías' => [
+            'view' => 'equipment-support.view', 'create' => 'equipment-support.create',
+            'edit' => 'equipment-support.edit', 'report' => 'equipment-support.report',
+            'manage' => 'equipment-support.manage', 'comment' => 'equipment-support.comment',
+            'types' => 'equipment-support.types', 'export' => 'equipment-support.export',
+        ],
     ];
 
     protected $fillable = ['name', 'permissions'];
@@ -44,6 +50,9 @@ class Role extends Model
                 'contractors.view', 'contractors.create',
                 'attention-orders.cancel', 'pharmacy.reverse',
                 'authorizations.view', 'authorizations.approve',
+                'equipment-support.view', 'equipment-support.create', 'equipment-support.edit',
+                'equipment-support.report', 'equipment-support.manage', 'equipment-support.comment',
+                'equipment-support.types', 'equipment-support.export',
             ],
             'Gerencia' => [
                 'support.request',
@@ -58,6 +67,8 @@ class Role extends Model
                 'configuration.view',
                 'logistics.view', 'logistics.create', 'logistics.edit', 'logistics.export',
                 'logistics.status', 'logistics.movement', 'logistics.request', 'logistics.valuation',
+                'equipment-support.view', 'equipment-support.create', 'equipment-support.edit',
+                'equipment-support.report', 'equipment-support.manage', 'equipment-support.comment', 'equipment-support.types', 'equipment-support.export',
             ],
             'Médico' => [
                 'support.request',
@@ -94,6 +105,7 @@ class Role extends Model
                 'attention-orders.view',
                 'clinical-history.view',
                 'valuation.attentions.view',
+                'equipment-support.view', 'equipment-support.report', 'equipment-support.comment', 'equipment-support.export',
             ],
             'Recursos humanos' => [
                 'support.request',

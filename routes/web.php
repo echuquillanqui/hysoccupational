@@ -8,6 +8,7 @@ use App\Http\Controllers\Cie10ConfigurationController;
 use App\Http\Controllers\ClinicalHistoryController;
 use App\Http\Controllers\CompanyConfigurationController;
 use App\Http\Controllers\ContractorController;
+use App\Http\Controllers\EquipmentSupportController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LogisticsController;
 use App\Http\Controllers\MedicalStampController;
@@ -140,6 +141,30 @@ Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix(
     Route::get('{site}/solicitudes/{order}/recepcion/{receipt}/cargo', [LogisticsController::class, 'receiptEvidence'])
         ->whereNumber(['order', 'receipt'])->name('receipt.evidence');
 });
+
+Route::middleware(['auth', RequirePermission::class.':equipment-support.view'])
+    ->prefix('seguridad/equipos')->name('equipment-support.')->group(function () {
+        Route::get('/', [EquipmentSupportController::class, 'index'])->name('index');
+        Route::get('exportar/{format}', [EquipmentSupportController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])
+            ->middleware(RequirePermission::class.':equipment-support.export')->name('export');
+        Route::post('equipos', [EquipmentSupportController::class, 'saveEquipment'])
+            ->middleware(RequirePermission::class.':equipment-support.create')->name('equipment.store');
+        Route::put('equipos/{asset}', [EquipmentSupportController::class, 'saveEquipment'])
+            ->middleware(RequirePermission::class.':equipment-support.edit')->name('equipment.update');
+        Route::post('tipos', [EquipmentSupportController::class, 'saveType'])
+            ->middleware(RequirePermission::class.':equipment-support.types')->name('types.store');
+        Route::put('tipos/{type}', [EquipmentSupportController::class, 'saveType'])
+            ->middleware(RequirePermission::class.':equipment-support.types')->name('types.update');
+        Route::post('averias', [EquipmentSupportController::class, 'storeIncident'])
+            ->middleware(RequirePermission::class.':equipment-support.report')->name('incidents.store');
+        Route::get('averias/{incident}', [EquipmentSupportController::class, 'show'])->name('show');
+        Route::patch('averias/{incident}', [EquipmentSupportController::class, 'updateIncident'])
+            ->middleware(RequirePermission::class.':equipment-support.manage')->name('incidents.update');
+        Route::post('averias/{incident}/seguimiento', [EquipmentSupportController::class, 'addComment'])
+            ->middleware(RequirePermission::class.':equipment-support.comment')->name('comments.store');
+        Route::get('averias/{incident}/adjuntos/{comment}', [EquipmentSupportController::class, 'attachment'])
+            ->name('attachments.show');
+    });
 
 Route::get('/home', [HomeController::class, 'index'])->name('home');
 Route::get('/home/export/{format}', [HomeController::class, 'export'])

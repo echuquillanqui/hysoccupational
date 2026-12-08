@@ -20,6 +20,7 @@ class PageContext
         'logistics.*' => 'Logística',
         'valuation.*' => 'Valorización',
         'support.*' => 'Soporte y cobros',
+        'equipment-support.*' => 'Equipos y averías',
         'work-site.*' => 'Sede de trabajo',
         'modules.*' => 'Módulos',
     ];
