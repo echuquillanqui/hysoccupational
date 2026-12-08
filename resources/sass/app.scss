@@ -36,6 +36,22 @@
 
 .audit-filter-select > .bootstrap-select { width: 100% !important; }
 .audit-filter-select > .bootstrap-select > .dropdown-toggle { border-radius: .6rem; }
+.audit-filter-grid {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1.25fr) repeat(3, minmax(10rem, 1fr)) repeat(2, minmax(9rem, .8fr)) auto;
+    gap: .55rem;
+    align-items: end;
+    overflow: visible;
+}
+.audit-filter-grid > * { min-width: 0; }
+.audit-filter-grid > .btn { min-height: 2.6rem; display: inline-grid; place-items: center; }
+@media (max-width: 1199.98px) {
+    .audit-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 767.98px) {
+    .audit-filter-grid { grid-template-columns: 1fr; }
+    .audit-filter-grid > .btn { width: 2.75rem; }
+}
 
 .catalog-picker > .bootstrap-select > .dropdown-toggle {
     min-height: 2.6rem;
