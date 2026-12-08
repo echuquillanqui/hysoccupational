@@ -221,13 +221,11 @@ class SupportManagementController extends Controller
     {
         $this->authorizeAdmin($request);
         $data = $request->validate([
-            'tab' => ['nullable', Rule::in(['summary', 'plans', 'subscriptions', 'billing', 'tickets', 'history'])],
+            'tab' => ['nullable', Rule::in(['summary', 'plans', 'subscriptions', 'billing'])],
             'month' => ['nullable', 'date_format:Y-m'],
-            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
         ]);
         $tab = $data['tab'] ?? 'summary';
         $month = $data['month'] ?? now('America/Lima')->format('Y-m');
-        $companyId = $data['company_id'] ?? null;
         $period = CarbonImmutable::createFromFormat('Y-m-d', $month.'-01', 'America/Lima');
         SupportInvoice::where('status', 'pending')->whereDate('due_on', '<', today('America/Lima'))->update(['status' => 'overdue']);
         $invoices = SupportInvoice::with(['company', 'subscription.plan', 'payments.recorder'])->whereDate('period', $period)->orderByDesc('id')->get();
@@ -253,16 +251,10 @@ class SupportManagementController extends Controller
             $company->setAttribute('active_support_tickets_count', (int) ($activeByCompany[$company->id] ?? 0));
             $company->setAttribute('history_support_tickets_count', (int) ($historyByCompany[$company->id] ?? 0));
         });
-        $ticketsQuery = SupportTicket::with(['company', 'subscription.plan', 'creator'])->withCount('messages')
-            ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
-            ->when($tab === 'history', fn ($query) => $query->with('messages.author')->whereIn('status', $finalStatuses), fn ($query) => $query->whereIn('status', $activeStatuses))
-            ->latest('id');
-
         return view('support.index', [
-            'tab' => $tab, 'month' => $month, 'companyId' => $companyId, 'ticketStats' => $ticketStats, 'summary' => $summary, 'invoices' => $invoices,
+            'tab' => $tab, 'month' => $month, 'ticketStats' => $ticketStats, 'summary' => $summary, 'invoices' => $invoices,
             'plans' => SupportPlan::orderBy('name')->get(), 'companies' => $companies,
             'subscriptions' => SupportSubscription::with(['company', 'plan'])->latest('id')->get(),
-            'tickets' => $ticketsQuery->paginate(15)->withQueryString(),
         ]);
     }
 

@@ -24,7 +24,7 @@
     </div>
 
     <nav class="nav nav-pills mb-3" aria-label="Equipos y averías">
-        @foreach (['equipment' => ['fa-computer', 'Equipos'], 'incidents' => ['fa-screwdriver-wrench', 'Averías'], 'types' => ['fa-tags', 'Tipos de caso']] as $key => [$icon, $label])
+        @foreach (['equipment' => ['fa-computer', 'Equipos'], 'incidents' => ['fa-screwdriver-wrench', 'Averías'], 'system' => ['fa-headset', 'Solicitudes del sistema'], 'system-history' => ['fa-clock-rotate-left', 'Historial de solicitudes'], 'types' => ['fa-tags', 'Tipos de caso']] as $key => [$icon, $label])
             @if ($key !== 'types' || $actor->hasPermission('equipment-support.types'))
                 <a class="nav-link {{ $tab === $key ? 'active' : '' }}" href="{{ route('equipment-support.index', ['tab' => $key]) }}">
                     <i class="fa-solid {{ $icon }} me-1"></i>{{ $label }}
@@ -36,11 +36,11 @@
     @if ($tab !== 'types')
         @include('shared.date-filter', [
             'url' => route('equipment-support.index'), 'preserve' => ['tab' => $tab],
-            'label' => $tab === 'incidents' ? 'Fecha de reporte' : 'Fecha de registro',
-            'searchField' => ['label' => $tab === 'incidents' ? 'Avería o equipo' : 'Equipo, código o serie', 'value' => $search, 'max' => 180, 'placeholder' => 'Escribe para buscar'],
-            'statusField' => ['value' => $status, 'options' => ['' => 'Todos'] + ($tab === 'incidents' ? \App\Models\EquipmentIncident::STATUSES : \App\Models\EquipmentAsset::STATUSES)],
+            'label' => $tab === 'incidents' ? 'Fecha de reporte' : (str_starts_with($tab, 'system') ? 'Última actualización' : 'Fecha de registro'),
+            'searchField' => ['label' => $tab === 'incidents' ? 'Avería o equipo' : (str_starts_with($tab, 'system') ? 'Asunto, descripción o solicitante' : 'Equipo, código o serie'), 'value' => $search, 'max' => 180, 'placeholder' => 'Escribe para buscar'],
+            'statusField' => ['value' => $status, 'options' => ['' => 'Todos'] + ($tab === 'incidents' ? \App\Models\EquipmentIncident::STATUSES : (str_starts_with($tab, 'system') ? array_intersect_key($ticketStatuses, array_flip($tab === 'system' ? ['open','in_progress','waiting'] : ['resolved','closed','cancelled'])) : \App\Models\EquipmentAsset::STATUSES))],
         ])
-        @if($actor->hasPermission('equipment-support.export'))
+        @if($actor->hasPermission('equipment-support.export') && in_array($tab, ['equipment', 'incidents'], true))
             <div class="d-flex justify-content-end gap-2 mb-3">
                 @foreach(['xlsx'=>['fa-file-excel','Excel'],'pdf'=>['fa-file-pdf','PDF']] as $format=>[$icon,$label])
                     <a class="btn btn-outline-primary" href="{{ route('equipment-support.export',['format'=>$format,'tab'=>$tab,'q'=>$search,'status'=>$status] + $dates->parameters()) }}"><i class="fa-solid {{ $icon }} me-1"></i>{{ $label }}</a>
@@ -51,7 +51,7 @@
 
     <div class="card border-0 shadow-sm">
         <div class="card-body pb-2 d-flex justify-content-between align-items-center">
-            <h2 class="h5 mb-0">{{ $tab === 'equipment' ? 'Inventario de equipos' : ($tab === 'incidents' ? 'Registro de averías' : 'Catálogo de tipos de caso') }}</h2>
+            <h2 class="h5 mb-0">{{ ['equipment'=>'Inventario de equipos','incidents'=>'Registro de averías','system'=>'Solicitudes activas del sistema','system-history'=>'Historial de solicitudes del sistema','types'=>'Catálogo de tipos de caso'][$tab] }}</h2>
             @if ($tab === 'types' && $actor->hasPermission('equipment-support.types'))
                 <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#type-new"><i class="fa-solid fa-plus me-1"></i>Nuevo tipo</button>
             @endif
@@ -75,10 +75,21 @@
                         <td>{{ \App\Models\EquipmentIncident::STATUSES[$item->status] }}</td><td>{{ $item->assignee?->name ?? 'Sin asignar' }}</td><td>{{ $item->reported_at->format('d/m/Y H:i') }}</td>
                         <td><a class="btn btn-sm btn-primary" href="{{ route('equipment-support.show', $item) }}">Ver detalle</a></td></tr>
                     @empty<tr><td colspan="7" class="text-center text-body-secondary py-4">No se encontraron averías en esta sede.</td></tr>@endforelse</tbody>
-                @else
+                @elseif ($tab === 'types')
                     <thead class="table-light"><tr><th>Tipo de caso</th><th>Descripción</th><th>Estado</th><th></th></tr></thead>
                     <tbody>@forelse($rows as $item)<tr><th>{{ $item->name }}</th><td>{{ $item->description ?: '—' }}</td><td><span class="badge text-bg-{{ $item->active ? 'success' : 'secondary' }}">{{ $item->active ? 'Activo' : 'Inactivo' }}</span></td><td>@if($actor->hasPermission('equipment-support.types'))<button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#type-{{ $item->id }}">Editar</button>@endif</td></tr>
                     @empty<tr><td colspan="4" class="text-center text-body-secondary py-4">No hay tipos de caso registrados.</td></tr>@endforelse</tbody>
+                @else
+                    <thead class="table-light"><tr><th>Solicitud</th><th>Solicitante</th><th>Asunto</th><th>Urgencia</th><th>Estado</th><th>Actualización</th><th>Conversación</th></tr></thead>
+                    <tbody>@forelse($rows as $item)<tr>
+                        <th>ST-{{ str_pad($item->id,6,'0',STR_PAD_LEFT) }}</th>
+                        <td>{{ $item->creator?->name ?? 'Usuario eliminado' }}</td>
+                        <td>{{ $item->subject }}<small class="d-block text-body-secondary">{{ Str::limit($item->description,100) }}</small></td>
+                        <td>{{ ['low'=>'Baja','medium'=>'Media','high'=>'Alta','urgent'=>'Urgente'][$item->priority] ?? $item->priority }}</td>
+                        <td>@if($tab === 'system')<form method="POST" action="{{ route('support.tickets.update',$item) }}">@csrf @method('PATCH')<select class="form-select form-select-sm" name="status" onchange="this.form.submit()">@foreach($ticketStatuses as $key=>$label)<option value="{{ $key }}" @selected($item->status===$key)>{{ $label }}</option>@endforeach</select></form>@else<span class="badge text-bg-{{ $item->status==='cancelled'?'danger':'success' }}">{{ $ticketStatuses[$item->status] }}</span>@endif</td>
+                        <td>{{ $item->updated_at->setTimezone('America/Lima')->format('d/m/Y H:i') }}</td>
+                        <td>@if($tab === 'system')<a class="btn btn-sm btn-outline-primary" href="{{ route('equipment-support.index',['tab'=>'system','ticket'=>$item->id]) }}"><i class="fa-solid fa-comments me-1"></i>Abrir chat ({{ $item->messages_count }})</a>@else<details data-support-history><summary class="btn btn-sm btn-outline-secondary">Ver historial ({{ $item->messages_count }})</summary><div class="mt-2 d-grid gap-2 overflow-y-auto pe-1" style="min-width:20rem;max-height:22rem">@foreach($item->messages as $message)<article class="border rounded p-2 small"><strong>{{ $message->author->name }}</strong><time class="text-body-secondary ms-2">{{ $message->created_at->setTimezone('America/Lima')->format('d/m/Y H:i') }}</time><div class="text-break" style="white-space:pre-wrap">{{ $message->message }}</div></article>@endforeach</div></details>@endif</td>
+                    </tr>@empty<tr><td colspan="7" class="text-center text-body-secondary py-4">No hay solicitudes del sistema en esta sección.</td></tr>@endforelse</tbody>
                 @endif
             </table>
         </div>

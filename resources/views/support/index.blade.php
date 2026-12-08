@@ -1,20 +1,20 @@
 @extends('layouts.app')
 @section('content')
 <div class="container">
-    <header class="configuration-header mb-3"><div class="configuration-heading"><h1 class="mb-1">Gestión de soporte y cobros</h1><p class="mb-0">Planes, facturación mensual, pagos y tickets</p></div></header>
+    <header class="configuration-header mb-3"><div class="configuration-heading"><h1 class="mb-1">Gestión de soporte y cobros</h1><p class="mb-0">Planes, facturación mensual y pagos</p></div></header>
     @include('access.feedback')
     <nav class="nav nav-pills mb-3" aria-label="Módulo de soporte">
-        @foreach(['summary'=>'Resumen','plans'=>'Planes','subscriptions'=>'Suscripciones','billing'=>'Cobros mensuales','tickets'=>'Tickets activos','history'=>'Historial de tickets'] as $key=>$label)
-            <a class="nav-link {{ $tab===$key?'active':'' }}" href="{{ route('support.index',['tab'=>$key,'month'=>$month]) }}">{{ $label }}@if($key==='tickets') <span class="badge rounded-pill text-bg-danger">{{ $ticketStats['active'] }}</span>@elseif($key==='history') <span class="badge rounded-pill text-bg-secondary">{{ $ticketStats['history'] }}</span>@endif</a>
+        @foreach(['summary'=>'Resumen','plans'=>'Planes','subscriptions'=>'Suscripciones','billing'=>'Cobros mensuales'] as $key=>$label)
+            <a class="nav-link {{ $tab===$key?'active':'' }}" href="{{ route('support.index',['tab'=>$key,'month'=>$month]) }}">{{ $label }}</a>
         @endforeach
     </nav>
     @if($ticketStats['active'] || $ticketStats['unread'])
-        <div class="alert alert-info d-flex flex-wrap align-items-center gap-3" role="status"><i class="fa-solid fa-bell"></i><strong>{{ $ticketStats['active'] }} ticket{{ $ticketStats['active']===1?'':'s' }} activo{{ $ticketStats['active']===1?'':'s' }}</strong><span>{{ $ticketStats['unread'] }} mensaje{{ $ticketStats['unread']===1?'':'s' }} sin leer</span><a class="btn btn-sm btn-primary ms-auto" href="{{ route('support.index',['tab'=>'tickets']) }}">Revisar tickets</a></div>
+        <div class="alert alert-info d-flex flex-wrap align-items-center gap-3" role="status"><i class="fa-solid fa-bell"></i><strong>{{ $ticketStats['active'] }} solicitud{{ $ticketStats['active']===1?'':'es' }} activa{{ $ticketStats['active']===1?'':'s' }}</strong><span>{{ $ticketStats['unread'] }} mensaje{{ $ticketStats['unread']===1?'':'s' }} sin leer</span><a class="btn btn-sm btn-primary ms-auto" href="{{ route('equipment-support.index',['tab'=>'system']) }}">Revisar solicitudes</a></div>
     @endif
 
     @if($tab==='summary')
         <div class="row g-3 mb-3">
-            @foreach([['Suscripciones activas',$summary['active'],'fa-building'],['Facturado en el mes','S/ '.number_format($summary['billed'],2),'fa-file-invoice-dollar'],['Cobrado','S/ '.number_format($summary['paid'],2),'fa-circle-check'],['Por cobrar','S/ '.number_format($summary['pending'],2),'fa-clock'],['Tickets activos',$summary['tickets'],'fa-headset']] as [$label,$value,$icon])
+            @foreach([['Suscripciones activas',$summary['active'],'fa-building'],['Facturado en el mes','S/ '.number_format($summary['billed'],2),'fa-file-invoice-dollar'],['Cobrado','S/ '.number_format($summary['paid'],2),'fa-circle-check'],['Por cobrar','S/ '.number_format($summary['pending'],2),'fa-clock'],['Solicitudes activas',$summary['tickets'],'fa-headset']] as [$label,$value,$icon])
                 <div class="col-sm-6 col-xl"><div class="card h-100"><div class="card-body"><i class="fa-solid {{ $icon }} text-primary mb-2"></i><div class="small text-body-secondary">{{ $label }}</div><div class="h4 mb-0">{{ $value }}</div></div></div></div>
             @endforeach
         </div>
@@ -46,15 +46,6 @@
     @elseif($tab==='billing')
         <div class="card mb-3"><div class="card-body"><form method="GET" action="{{ route('support.index') }}" class="d-flex flex-wrap gap-2 align-items-end" x-data @change="$el.requestSubmit()"><input type="hidden" name="tab" value="billing"><div><label class="form-label">Mes</label><input class="form-control" type="month" name="month" value="{{ $month }}"></div></form><form method="POST" action="{{ route('support.invoices.generate') }}" class="mt-2">@csrf<input type="hidden" name="month" value="{{ $month }}"><button class="btn btn-primary"><i class="fa-solid fa-gears me-1"></i>Generar cargos del mes</button></form></div></div>
         @include('support.billing-table')
-    @elseif($tab==='tickets')
-        @include('support.company-filter',['filterTab'=>'tickets'])
-        <div class="configuration-directory"><table class="table align-middle mb-0"><thead><tr><th>Ticket</th><th>Empresa</th><th>Asunto</th><th>Urgencia</th><th>Estado</th><th>Chat</th></tr></thead><tbody>@forelse($tickets as $ticket)<tr><th>ST-{{ str_pad($ticket->id,6,'0',STR_PAD_LEFT) }}</th><td>{{ $ticket->company->legal_name }}<small class="d-block text-body-secondary">{{ $ticket->creator?->name }}</small></td><td>{{ $ticket->subject }}<small class="d-block text-body-secondary">{{ Str::limit($ticket->description,100) }}</small></td><td>{{ ['low'=>'Baja','medium'=>'Media','high'=>'Alta','urgent'=>'Urgente'][$ticket->priority] ?? $ticket->priority }}</td><td><form method="POST" action="{{ route('support.tickets.update',$ticket) }}">@csrf @method('PATCH')<select class="form-select form-select-sm" name="status" onchange="this.form.submit()">@foreach(['open'=>'Abierto','in_progress'=>'En progreso','waiting'=>'En espera','resolved'=>'Resuelto','closed'=>'Cerrado','cancelled'=>'Anulado'] as $key=>$label)<option value="{{ $key }}" @selected($ticket->status===$key)>{{ $label }}</option>@endforeach</select></form></td><td><a class="btn btn-sm btn-outline-primary" href="{{ route('support.index',['tab'=>'tickets','ticket'=>$ticket->id]) }}"><i class="fa-solid fa-comments me-1"></i>Abrir chat ({{ $ticket->messages_count }})</a></td></tr>@empty<tr><td colspan="6" class="configuration-empty">No hay tickets activos.</td></tr>@endforelse</tbody></table></div>{{ $tickets->links('pagination::bootstrap-5') }}
-    @else
-        @include('support.company-filter',['filterTab'=>'history'])
-        <div class="configuration-directory"><table class="table align-middle mb-0"><thead><tr><th>Ticket</th><th>Empresa / solicitante</th><th>Asunto</th><th>Estado final</th><th>Conversación</th></tr></thead><tbody>
-            @forelse($tickets as $ticket)<tr><th>ST-{{ str_pad($ticket->id,6,'0',STR_PAD_LEFT) }}<small class="d-block fw-normal text-body-secondary">{{ $ticket->updated_at->setTimezone('America/Lima')->format('d/m/Y H:i') }}</small></th><td>{{ $ticket->company->legal_name }}<small class="d-block text-body-secondary">{{ $ticket->creator?->name }}</small></td><td>{{ $ticket->subject }}</td><td><span class="badge text-bg-{{ $ticket->status==='cancelled'?'danger':'success' }}">{{ ['resolved'=>'Resuelto','closed'=>'Cerrado','cancelled'=>'Anulado'][$ticket->status] }}</span></td><td><details data-support-history><summary class="btn btn-sm btn-outline-secondary"><span data-history-show>Ver historial</span><span class="d-none" data-history-hide>Ocultar historial</span> ({{ $ticket->messages_count }})</summary><div class="mt-2 d-grid gap-2 overflow-y-auto pe-1" style="min-width:20rem;max-height:22rem">@foreach($ticket->messages as $message)<article class="border rounded p-2 small"><strong>{{ $message->author->name }}</strong><time class="text-body-secondary ms-2">{{ $message->created_at->setTimezone('America/Lima')->format('d/m/Y H:i') }}</time><div class="text-break" style="white-space:pre-wrap">{{ $message->message }}</div></article>@endforeach</div></details></td></tr>
-            @empty<tr><td colspan="5" class="configuration-empty">No hay tickets finalizados.</td></tr>@endforelse
-        </tbody></table></div>{{ $tickets->links('pagination::bootstrap-5') }}
     @endif
 </div>
 @endsection

@@ -30,6 +30,9 @@ class SupportManagementTest extends TestCase
         $this->actingAs($user)->get(route('support.index'))->assertForbidden();
         $admin = User::factory()->create(['is_system_admin' => true]);
         $company = Company::create(['ruc' => '20123456789', 'legal_name' => 'Cliente Soporte']);
+        $site = $company->sites()->create(['name' => 'Sede principal']);
+        $admin->sites()->attach($site);
+        $this->actingAs($admin)->post(route('work-site.select'), ['site_id' => $site->id])->assertRedirect(route('home'));
         $this->actingAs($admin)->post(route('support.plans.store'), [
             'name' => 'Plan mensual', 'monthly_price' => '150.00', 'currency' => 'PEN', 'ticket_limit' => 10, 'hours_limit' => 5, 'active' => 1,
         ])->assertRedirect(route('support.index', ['tab' => 'plans']));
@@ -64,15 +67,17 @@ class SupportManagementTest extends TestCase
         SupportTicketMessage::create(['support_ticket_id' => $ticket->id, 'user_id' => $requester->id, 'message' => $ticket->description]);
         $this->assertDatabaseHas('support_tickets', ['company_id' => $company->id, 'support_subscription_id' => $subscription->id, 'status' => 'open']);
         $this->assertDatabaseHas('support_ticket_messages', ['support_ticket_id' => $ticket->id, 'user_id' => $requester->id]);
-        $this->get(route('support.index', ['tab' => 'tickets', 'company_id' => $company->id]))
-            ->assertOk()->assertSee('1 ticket activo')->assertSee('Filtrar por empresa');
+        $this->get(route('support.index'))->assertOk()
+            ->assertDontSee('Tickets activos')->assertDontSee('Historial de tickets');
+        $this->get(route('equipment-support.index', ['tab' => 'system']))
+            ->assertOk()->assertSee('Solicitudes del sistema')->assertSee('ST-000001')->assertSee('Error de acceso');
         $this->getJson(route('support.conversations'))->assertOk()->assertJsonPath('conversations.0.id', $ticket->id);
         $this->getJson(route('support.messages.index', $ticket))->assertOk()->assertJsonPath('can_send', true);
         $this->patch(route('support.tickets.update', $ticket), ['status' => 'resolved'])->assertRedirect();
         $this->patch(route('support.tickets.update', $ticket), ['status' => 'open'])->assertSessionHasErrors('status');
         $this->assertDatabaseHas('support_tickets', ['id' => $ticket->id, 'status' => 'resolved']);
-        $this->get(route('support.index', ['tab' => 'history', 'company_id' => $company->id]))
-            ->assertOk()->assertSee('Ver historial')->assertSee('Ocultar historial');
+        $this->get(route('equipment-support.index', ['tab' => 'system-history']))
+            ->assertOk()->assertSee('Historial de solicitudes')->assertSee('Ver historial')->assertSee('El usuario no puede iniciar sesión.');
     }
 
     public function test_user_requests_support_for_the_active_company_and_follows_the_conversation(): void

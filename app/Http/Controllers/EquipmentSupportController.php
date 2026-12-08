@@ -7,6 +7,7 @@ use App\Models\EquipmentCaseType;
 use App\Models\EquipmentCategory;
 use App\Models\EquipmentIncident;
 use App\Models\EquipmentIncidentComment;
+use App\Models\SupportTicket;
 use App\Models\User;
 use App\Support\DateRange;
 use App\Support\WorkSite;
@@ -27,7 +28,7 @@ class EquipmentSupportController extends Controller
     {
         $site = $this->site($request);
         $filters = $request->validate([
-            'tab' => ['nullable', Rule::in(['equipment', 'incidents', 'types'])],
+            'tab' => ['nullable', Rule::in(['equipment', 'incidents', 'system', 'system-history', 'types'])],
             'q' => ['nullable', 'string', 'max:180'],
             'status' => ['nullable', 'string', 'max:24'],
             'priority' => ['nullable', Rule::in(array_keys(EquipmentIncident::PRIORITIES))],
@@ -63,9 +64,32 @@ class EquipmentSupportController extends Controller
                 $query->where('priority', $priority);
             }
             $rows = $dates->apply($query, 'reported_at')->latest('reported_at')->paginate(20)->withQueryString();
+        } elseif (in_array($tab, ['system', 'system-history'], true)) {
+            $ticketStatuses = [
+                'open' => 'Abierto', 'in_progress' => 'En progreso', 'waiting' => 'En espera',
+                'resolved' => 'Resuelto', 'closed' => 'Cerrado', 'cancelled' => 'Anulado',
+            ];
+            $allowedStatuses = $tab === 'system' ? ['open', 'in_progress', 'waiting'] : ['resolved', 'closed', 'cancelled'];
+            $query = SupportTicket::query()->where('company_id', $site->company_id)
+                ->with(['creator'])->withCount('messages');
+            if ($tab === 'system-history') {
+                $query->with('messages.author');
+            }
+            if ($search !== '') {
+                $query->where(fn ($nested) => $nested->where('subject', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhereHas('creator', fn ($creator) => $creator->where('name', 'like', "%{$search}%")));
+            }
+            $query->whereIn('status', in_array($status, $allowedStatuses, true) ? [$status] : $allowedStatuses);
+            $rows = $dates->apply($query, 'updated_at')->latest('updated_at')->paginate(20)->withQueryString();
         } else {
             $rows = EquipmentCaseType::query()->where('company_id', $site->company_id)->orderBy('name')->paginate(20)->withQueryString();
         }
+
+        $ticketStatuses ??= [
+            'open' => 'Abierto', 'in_progress' => 'En progreso', 'waiting' => 'En espera',
+            'resolved' => 'Resuelto', 'closed' => 'Cerrado', 'cancelled' => 'Anulado',
+        ];
 
         $types = EquipmentCaseType::query()->where('company_id', $site->company_id)->where('active', true)->orderBy('name')->get();
         $categories = EquipmentCategory::query()->where('company_id', $site->company_id)->where('active', true)->orderBy('name')->get();
@@ -80,7 +104,7 @@ class EquipmentSupportController extends Controller
         ];
 
         return view('equipment-support.index', compact(
-            'site', 'tab', 'search', 'status', 'priority', 'dates', 'rows', 'types', 'categories', 'assets', 'users', 'areas', 'stats'
+            'site', 'tab', 'search', 'status', 'priority', 'dates', 'rows', 'types', 'categories', 'assets', 'users', 'areas', 'stats', 'ticketStatuses'
         ));
     }
 
