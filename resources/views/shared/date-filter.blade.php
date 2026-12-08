@@ -1,4 +1,6 @@
-<form class="card crm-filter-bar border-0 shadow-sm mb-3" method="GET" action="{{ $url }}" x-data="{ period: @js($dates->period) }">
+<form class="card crm-filter-bar border-0 shadow-sm mb-3" method="GET" action="{{ $url }}"
+    x-data="{ period: @js($dates->period), apply() { this.$nextTick(() => this.$el.requestSubmit()) } }"
+    @input.debounce.400ms="if (['search', 'text'].includes($event.target.type)) apply()" @change="apply()">
     @foreach ($preserve ?? [] as $key => $value)
         @if (is_scalar($value) && $value !== '')<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif
     @endforeach
@@ -43,7 +45,6 @@
             <input class="form-control" type="date" name="to" id="filter-to" :disabled="period !== 'custom'"
                 :required="period === 'custom'" value="{{ $dates->parameters()['to'] ?? '' }}">
         </div>
-        <button class="btn btn-outline-primary" type="submit"><i class="fa-solid fa-filter me-1" aria-hidden="true"></i>{{ isset($searchField) ? 'Filtrar' : 'Aplicar fechas' }}</button>
         @if ($dates->from && !in_array($dates->period, ['date', 'custom'], true))
             <small class="text-body-secondary pb-2" x-show="period === @js($dates->period)">{{ $dates->from->format('d/m/Y') }} – {{ $dates->to->format('d/m/Y') }}</small>
         @endif

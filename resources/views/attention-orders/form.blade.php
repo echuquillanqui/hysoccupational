@@ -84,7 +84,6 @@
                         <input id="search-patient" class="form-control" type="search" name="q" minlength="2" maxlength="100" value="{{ $search }}" required
                             x-model="query" @input.debounce.250ms="lookup()" placeholder="Escribe al menos 2 caracteres" autocomplete="off">
                     </div>
-                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1" aria-hidden="true"></i> Buscar</button>
                 </form>
                 <div x-cloak aria-live="polite">
                     <p class="small text-body-secondary mb-2" x-show="loading">Buscando pacientes…</p>
