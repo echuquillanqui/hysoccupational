@@ -42,7 +42,7 @@ class EquipmentSupportTest extends TestCase
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $this->get(route('equipment-support.index'))->assertOk()
-            ->assertSee('Se generará al guardar')->assertSee('readonly', false)
+            ->assertSee('Se generará al guardar')->assertDontSee('name="code"', false)
             ->assertSee('Personal encargado');
         $this->post(route('equipment-support.equipment.store'), [
             'name' => 'Laptop de recepción', 'category' => 'Computadora',

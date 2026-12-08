@@ -36,6 +36,8 @@
 
 .audit-filter-select > .bootstrap-select { width: 100% !important; }
 .audit-filter-select > .bootstrap-select > .dropdown-toggle { border-radius: .6rem; }
+.equipment-picker > .bootstrap-select { display: block; width: 100% !important; }
+.equipment-picker > .bootstrap-select > .dropdown-toggle { min-height: 2.6rem; border: 1px solid #b9cbd9; border-radius: .6rem; }
 .audit-filter-grid {
     display: grid;
     grid-template-columns: minmax(12rem, 1.25fr) repeat(3, minmax(10rem, 1fr)) repeat(2, minmax(9rem, .8fr)) auto;
@@ -431,6 +433,7 @@ body.cork-light {
 .authorization-chat-message { min-width: 0; max-width: 85%; height: max-content; align-self: start; overflow-wrap: anywhere; }
 .authorization-chat-message.is-mine { justify-self: end; }
 .authorization-chat.support-chat { bottom: 6rem; }
+body.modal-open .authorization-chat { display: none; }
 [data-bs-theme='dark'] .authorization-chat-reference { color: #9cadff; background: #1c2942; }
 
 @media (max-width: 575.98px) {
