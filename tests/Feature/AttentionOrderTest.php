@@ -132,7 +132,11 @@ class AttentionOrderTest extends TestCase
             ->assertSee('La orden fue registrada por duplicado y debe anularse.')
             ->assertSee('Autorizó:')->assertSee($supervisor->name)->assertSee('Ejecutó:')
             ->assertSee('Historial del chat')->assertSee('Supervisor, confirma por favor la anulación solicitada.')
+            ->assertSee('Todos los solicitantes')->assertSee('data-catalog-picker', false)
+            ->assertSee('name="from"', false)->assertSee('name="to"', false)
             ->assertSee('Solicitud revisada; procederé a generar el código.');
+        $this->get(route('authorizations.index', ['from' => '2030-01-01', 'to' => '2030-01-31']))
+            ->assertOk()->assertDontSee('La orden fue registrada por duplicado y debe anularse.');
         $this->get(route('attention-orders.show', 1))->assertNotFound();
         $this->travelTo(Carbon::parse('2026-12-01 23:59', 'America/Lima'));
         $replacement = array_replace($data, ['affiliation' => 'kolpa']);

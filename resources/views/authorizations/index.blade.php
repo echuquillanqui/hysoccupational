@@ -6,6 +6,21 @@
         <div class="configuration-heading"><h1 class="mb-1">Autorizaciones</h1><p class="mb-0">{{ $site->name }} · Solicitudes de anulación y reversión</p></div>
     </header>
     @include('access.feedback')
+    <form class="card crm-filter-bar border-0 shadow-sm mb-3" method="GET" action="{{ route('authorizations.index') }}"
+        x-data="{ apply() { this.$nextTick(() => this.$el.requestSubmit()) } }"
+        @input.debounce.400ms="if (['search', 'text'].includes($event.target.type)) apply()" @change="apply()">
+        <div class="card-body compact-filter-grid">
+            <div><label class="form-label" for="authorization-q">Buscar</label><input id="authorization-q" class="form-control" type="search" name="q" value="{{ request('q') }}" placeholder="Orden, receta, motivo o persona"></div>
+            @if($canApprove)
+                <div class="catalog-picker audit-filter-select"><label class="form-label" for="authorization-requester">Solicitante</label><select id="authorization-requester" class="form-select" name="requester_id" data-catalog-picker title="Todos los solicitantes"><option value="">Todos los solicitantes</option>@foreach($requesters as $requester)<option value="{{ $requester->id }}" @selected((string)request('requester_id') === (string)$requester->id)>{{ $requester->name }}</option>@endforeach</select></div>
+            @endif
+            <div class="catalog-picker audit-filter-select"><label class="form-label" for="authorization-type">Tipo</label><select id="authorization-type" class="form-select" name="type" data-catalog-picker title="Todos los tipos"><option value="">Todos los tipos</option><option value="{{ \App\Models\ActionAuthorization::ORDER_CANCEL }}" @selected(request('type') === \App\Models\ActionAuthorization::ORDER_CANCEL)>Anulación de orden</option><option value="{{ \App\Models\ActionAuthorization::PRESCRIPTION_REVERSE }}" @selected(request('type') === \App\Models\ActionAuthorization::PRESCRIPTION_REVERSE)>Reversión de entrega</option></select></div>
+            <div class="catalog-picker audit-filter-select"><label class="form-label" for="authorization-status">Estado</label><select id="authorization-status" class="form-select" name="status" data-catalog-picker title="Todos los estados"><option value="">Todos los estados</option>@foreach(['pending'=>'Pendiente','approved'=>'Código emitido','executed'=>'Ejecutada','rejected'=>'Rechazada','expired'=>'Código vencido'] as $value=>$label)<option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>@endforeach</select></div>
+            <div><label class="form-label" for="authorization-from">Desde</label><input id="authorization-from" class="form-control" type="date" name="from" value="{{ request('from') }}"></div>
+            <div><label class="form-label" for="authorization-to">Hasta</label><input id="authorization-to" class="form-control" type="date" name="to" value="{{ request('to') }}"></div>
+            <a class="btn btn-outline-secondary" href="{{ route('authorizations.index') }}" title="Limpiar filtros" aria-label="Limpiar filtros"><i class="fa-solid fa-eraser"></i></a>
+        </div>
+    </form>
     @if (session('authorization_code'))
         <div class="alert alert-warning border-warning" role="alert">
             <strong>Código para la solicitud #{{ session('authorization_id') }}:</strong>

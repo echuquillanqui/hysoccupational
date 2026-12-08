@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\ActionAuthorization;
 use App\Models\ActionAuthorizationMessage;
+use App\Models\User;
+use App\Support\DateRange;
 use App\Support\WorkSite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class ActionAuthorizationController extends Controller
 {
@@ -91,6 +94,27 @@ class ActionAuthorizationController extends Controller
         $site = WorkSite::current($request);
         abort_unless($site, 403);
         $this->expireCodes();
+        $from = $request->query('from');
+        $to = $request->query('to');
+        if ($from || $to) {
+            $from ??= $to;
+            $to ??= $from;
+            if ($from > $to) {
+                [$from, $to] = [$to, $from];
+            }
+            $request->query->set('period', 'custom');
+            $request->query->set('from', $from);
+            $request->query->set('to', $to);
+        } else {
+            $request->query->set('period', 'all');
+        }
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'status' => ['nullable', Rule::in(['pending', 'approved', 'executed', 'rejected', 'expired'])],
+            'type' => ['nullable', Rule::in([ActionAuthorization::ORDER_CANCEL, ActionAuthorization::PRESCRIPTION_REVERSE])],
+            'requester_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+        $dates = DateRange::fromRequest($request);
         $canApprove = $request->user()->hasPermission('authorizations.approve');
         $query = ActionAuthorization::with([
             'requester:id,name', 'approver:id,name', 'executor:id,name', 'messages.author:id,name',
@@ -99,9 +123,27 @@ class ActionAuthorizationController extends Controller
         if (!$canApprove) {
             $query->where('requested_by', $request->user()->id);
         }
+        $dates->apply($query, 'created_at');
+        $query->when($filters['status'] ?? null, fn ($query, $value) => $query->where('status', $value));
+        $query->when($filters['type'] ?? null, fn ($query, $value) => $query->where('type', $value));
+        $query->when($filters['requester_id'] ?? null, fn ($query, $value) => $query->where('requested_by', $value));
+        $query->when(trim($filters['q'] ?? ''), function ($query, $value) {
+            $number = preg_replace('/\D+/', '', $value);
+            $query->where(function ($query) use ($value, $number) {
+                $query->where('reason', 'like', "%{$value}%")
+                    ->orWhereHas('requester', fn ($user) => $user->where('name', 'like', "%{$value}%"));
+                if ($number !== '') {
+                    $query->orWhere('id', (int) $number)->orWhere('attention_order_id', (int) $number)
+                        ->orWhere('prescription_id', (int) $number);
+                }
+            });
+        });
 
         return view('authorizations.index', [
-            'requests' => $query->paginate(20), 'site' => $site, 'canApprove' => $canApprove,
+            'requests' => $query->paginate(20)->withQueryString(), 'site' => $site, 'canApprove' => $canApprove,
+            'dates' => $dates,
+            'requesters' => User::withTrashed()->whereIn('id', ActionAuthorization::where('site_id', $site->id)->select('requested_by'))
+                ->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
