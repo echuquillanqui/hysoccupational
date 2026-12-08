@@ -16,8 +16,8 @@
             @endif
             <div class="catalog-picker audit-filter-select"><label class="form-label" for="authorization-type">Tipo</label><select id="authorization-type" class="form-select" name="type" data-catalog-picker title="Todos los tipos"><option value="">Todos los tipos</option><option value="{{ \App\Models\ActionAuthorization::ORDER_CANCEL }}" @selected(request('type') === \App\Models\ActionAuthorization::ORDER_CANCEL)>Anulación de orden</option><option value="{{ \App\Models\ActionAuthorization::PRESCRIPTION_REVERSE }}" @selected(request('type') === \App\Models\ActionAuthorization::PRESCRIPTION_REVERSE)>Reversión de entrega</option></select></div>
             <div class="catalog-picker audit-filter-select"><label class="form-label" for="authorization-status">Estado</label><select id="authorization-status" class="form-select" name="status" data-catalog-picker title="Todos los estados"><option value="">Todos los estados</option>@foreach(['pending'=>'Pendiente','approved'=>'Código emitido','executed'=>'Ejecutada','rejected'=>'Rechazada','expired'=>'Código vencido'] as $value=>$label)<option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>@endforeach</select></div>
-            <div><label class="form-label" for="authorization-from">Desde</label><input id="authorization-from" class="form-control" type="date" name="from" value="{{ request('from') }}"></div>
-            <div><label class="form-label" for="authorization-to">Hasta</label><input id="authorization-to" class="form-control" type="date" name="to" value="{{ request('to') }}"></div>
+            <div><label class="form-label" for="authorization-from">Atención desde</label><input id="authorization-from" class="form-control" type="date" name="from" value="{{ request('from') }}"></div>
+            <div><label class="form-label" for="authorization-to">Atención hasta</label><input id="authorization-to" class="form-control" type="date" name="to" value="{{ request('to') }}"></div>
             <a class="btn btn-outline-secondary" href="{{ route('authorizations.index') }}" title="Limpiar filtros" aria-label="Limpiar filtros"><i class="fa-solid fa-eraser"></i></a>
         </div>
     </form>
@@ -44,7 +44,11 @@
                         [$statusLabel, $statusColor] = $labels[$authorization->status] ?? [$authorization->status, 'secondary'];
                     @endphp
                     <tr>
-                        <th>#{{ $authorization->id }}<small class="d-block fw-normal">{{ $reference }}</small></th>
+                        <th>#{{ $authorization->id }}<small class="d-block fw-normal">{{ $reference }}</small>
+                            @php($attentionDate = $authorization->order_attention_date ?? $authorization->prescription_attention_date)
+                            @if($attentionDate)<small class="d-block fw-normal text-body-secondary">Atención: {{ \Carbon\Carbon::parse($attentionDate)->format('d/m/Y') }}</small>@endif
+                            <small class="d-block fw-normal text-body-secondary">Solicitud: {{ $authorization->created_at->setTimezone('America/Lima')->format('d/m/Y H:i') }}</small>
+                        </th>
                         <td>{{ $authorization->type === \App\Models\ActionAuthorization::ORDER_CANCEL ? 'Anular orden' : 'Revertir entrega' }}</td>
                         <td>{{ $authorization->requester->name }}</td>
                         <td class="text-break" style="min-width:16rem">{{ $authorization->reason }}</td>

@@ -119,11 +119,31 @@ class ActionAuthorizationController extends Controller
         $query = ActionAuthorization::with([
             'requester:id,name', 'approver:id,name', 'executor:id,name', 'messages.author:id,name',
         ])
-            ->where('site_id', $site->id)->latest('id');
+            ->addSelect([
+                'order_attention_date' => DB::table('attention_orders')->select('attention_date')
+                    ->whereColumn('attention_orders.id', 'action_authorizations.attention_order_id')->limit(1),
+                'prescription_attention_date' => DB::table('prescriptions as audit_prescription')
+                    ->join('attention_orders as audit_order', 'audit_order.id', '=', 'audit_prescription.attention_order_id')
+                    ->select('audit_order.attention_date')->whereColumn('audit_prescription.id', 'action_authorizations.prescription_id')->limit(1),
+            ])->where('site_id', $site->id)->latest('id');
         if (!$canApprove) {
             $query->where('requested_by', $request->user()->id);
         }
-        $dates->apply($query, 'created_at');
+        if ($dates->from) {
+            $fromDate = $dates->from->toDateString();
+            $toDate = $dates->to->toDateString();
+            $query->where(function ($query) use ($fromDate, $toDate) {
+                $query->where(function ($query) use ($fromDate, $toDate) {
+                    $query->where('type', ActionAuthorization::ORDER_CANCEL)
+                        ->whereIn('attention_order_id', DB::table('attention_orders')->select('id')->whereBetween('attention_date', [$fromDate, $toDate]));
+                })->orWhere(function ($query) use ($fromDate, $toDate) {
+                    $query->where('type', ActionAuthorization::PRESCRIPTION_REVERSE)
+                        ->whereIn('prescription_id', DB::table('prescriptions as filter_prescription')
+                            ->join('attention_orders as filter_order', 'filter_order.id', '=', 'filter_prescription.attention_order_id')
+                            ->whereBetween('filter_order.attention_date', [$fromDate, $toDate])->select('filter_prescription.id'));
+                });
+            });
+        }
         $query->when($filters['status'] ?? null, fn ($query, $value) => $query->where('status', $value));
         $query->when($filters['type'] ?? null, fn ($query, $value) => $query->where('type', $value));
         $query->when($filters['requester_id'] ?? null, fn ($query, $value) => $query->where('requested_by', $value));
