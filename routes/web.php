@@ -116,6 +116,9 @@ Route::middleware('auth')->prefix('soporte')->name('support.')->group(function (
 
 Route::middleware(['auth', RequirePermission::class.':patients.view'])->prefix('atenciones/pacientes')->name('patients.')->group(function () {
     Route::get('/', [PatientController::class, 'index'])->name('index');
+    Route::get('plantilla-excel', [PatientController::class, 'template'])->middleware(RequirePermission::class.':patients.create')->name('template');
+    Route::get('exportar-excel', [PatientController::class, 'export'])->middleware(RequirePermission::class.':patients.view')->name('export');
+    Route::post('importar-excel', [PatientController::class, 'import'])->middleware(RequirePermission::class.':patients.create')->name('import');
     Route::get('nuevo', [PatientController::class, 'form'])->middleware(RequirePermission::class.':patients.create')->name('create');
     Route::post('/', [PatientController::class, 'save'])->middleware(RequirePermission::class.':patients.create')->name('store');
     Route::get('{patient}', [PatientController::class, 'show'])->name('show');
@@ -126,6 +129,10 @@ Route::middleware(['auth', RequirePermission::class.':patients.view'])->prefix('
 
 Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix('logistica')->name('logistics.')->group(function () {
     Route::get('/', [LogisticsController::class, 'index'])->name('index');
+    Route::get('{site}/medicamentos/plantilla-excel', [LogisticsController::class, 'medicationTemplate'])
+        ->middleware(RequirePermission::class.':logistics.create')->name('medications.template');
+    Route::post('{site}/medicamentos/importar-excel', [LogisticsController::class, 'importMedications'])
+        ->middleware(RequirePermission::class.':logistics.create')->name('medications.import');
     Route::get('{site}/exportar/{format}', [LogisticsController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])
         ->middleware(RequirePermission::class.':logistics.export')->name('export');
     Route::post('{site}/medicamentos', [LogisticsController::class, 'saveMedication'])

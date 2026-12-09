@@ -48,6 +48,9 @@
                     @endforeach
                 </div>
             @endif
+            @if($tab === 'inventario' && $actor->hasPermission('logistics.create'))
+                <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="{{ route('logistics.medications.template',$site) }}"><i class="fa-solid fa-download me-1"></i>Plantilla Excel</a><button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#medicationImport"><i class="fa-solid fa-file-import me-1"></i>Importar Excel</button></div>
+            @endif
         </div>
 
         @if ($tab === 'solicitudes' && $actor->hasPermission('logistics.request'))
@@ -199,4 +202,5 @@
         @endif
     @endif
 </div>
+@if($site && $tab === 'inventario' && $actor->hasPermission('logistics.create'))<div class="modal fade" id="medicationImport" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="POST" enctype="multipart/form-data" action="{{ route('logistics.medications.import',$site) }}">@csrf<div class="modal-header"><h2 class="modal-title h5">Importar medicamentos</h2><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><input class="form-control" type="file" name="file" accept=".xlsx,.xls" required></div><div class="modal-footer"><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Importar</button></div></form></div></div>@endif
 @endsection

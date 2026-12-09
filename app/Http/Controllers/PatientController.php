@@ -12,9 +12,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class PatientController extends Controller
 {
+    private const EXCEL_HEADERS = ['tipo_documento','numero_documento','nombres','apellidos','fecha_nacimiento','sexo','telefono','correo','direccion','tipo_paciente','contrata','area_trabajo','puesto','codigo_empleado','estado_alergias','alergias','antecedentes','activo'];
     public function index(Request $request)
     {
         $filters = $request->validate([
@@ -65,6 +69,58 @@ class PatientController extends Controller
         return view('patients.form', [
             'patient' => $patient?->exists ? $patient : null, 'sites' => $available, 'fromOrder' => $fromOrder,
         ] + $catalog);
+    }
+
+    public function template(Request $request)
+    {
+        abort_unless($this->sites($request)->exists(), 403);
+        return $this->patientExcel([['dni','12345678','JUAN','PEREZ','1990-01-31','male','999999999','juan@ejemplo.com','Dirección','employee','','Administración','Asistente','EMP-001','denies','','','1']], 'plantilla-pacientes.xlsx');
+    }
+
+    public function export(Request $request)
+    {
+        $site = WorkSite::current($request); abort_unless($site, 403);
+        $rows = Patient::where('site_id', $site->id)->orderBy('id')->get()->map(fn ($p) => [
+            $p->document_type,$p->document_number,$p->first_names,$p->last_names,$p->birth_date?->format('Y-m-d'),$p->sex,$p->phone,$p->email,$p->address,$p->patient_type,$p->contractor,$p->work_area,$p->job_title,$p->employee_code,$p->allergy_status,$p->allergies,$p->medical_history,$p->active ? '1' : '0'
+        ]);
+        return $this->patientExcel($rows, 'pacientes-'.$site->id.'.xlsx');
+    }
+
+    public function import(Request $request)
+    {
+        $site = WorkSite::current($request); abort_unless($site, 403);
+        $file = $request->validate(['file'=>['required','file','mimes:xlsx,xls','max:10240']])['file'];
+        $sheet = IOFactory::load($file->getRealPath())->getActiveSheet()->toArray(null, true, true, false);
+        $header = array_map(fn ($v) => mb_strtolower(trim((string)$v)), array_shift($sheet) ?? []);
+        if ($header !== self::EXCEL_HEADERS) throw ValidationException::withMessages(['file'=>'La estructura no coincide con la plantilla de pacientes.']);
+        $errors=[]; $records=[];
+        foreach (array_slice($sheet,0,2000,true) as $i=>$row) {
+            if (!array_filter($row, fn($v)=>$v!==null && $v!=='')) continue;
+            $d=array_combine($header,array_pad($row,count($header),null));
+            $validator=validator($d,[
+                'tipo_documento'=>['required',Rule::in(array_keys(Patient::DOCUMENT_TYPES))], 'numero_documento'=>['required','string','max:24'],
+                'nombres'=>['required','string','max:100'],'apellidos'=>['required','string','max:120'],'fecha_nacimiento'=>['required','date_format:Y-m-d'],
+                'sexo'=>['required',Rule::in(array_keys(Patient::SEX_OPTIONS))],'correo'=>['nullable','email','max:180'],
+                'tipo_paciente'=>['required',Rule::in(array_keys(Patient::PATIENT_TYPES))],'estado_alergias'=>['required',Rule::in(array_keys(Patient::ALLERGY_OPTIONS))],
+                'activo'=>['required',Rule::in(['0','1',0,1])],
+            ]);
+            if($validator->fails()){ $errors[]='Fila '.($i+2).': '.$validator->errors()->first(); continue; }
+            $records[]=$d;
+        }
+        if($errors) throw ValidationException::withMessages(['file'=>implode(' | ',array_slice($errors,0,20))]);
+        DB::transaction(function() use($records,$site,$request){ foreach($records as $d){
+            $patient=Patient::firstOrNew(['company_id'=>$site->company_id,'document_type'=>$d['tipo_documento'],'document_number'=>strtoupper(trim($d['numero_documento']))]);
+            $patient->fill([
+                'site_id'=>$site->id,'first_names'=>$d['nombres'],'last_names'=>$d['apellidos'],'birth_date'=>$d['fecha_nacimiento'],'sex'=>$d['sexo'],
+                'phone'=>$d['telefono']?:null,'email'=>$d['correo']?:null,'address'=>$d['direccion']?:null,'patient_type'=>$d['tipo_paciente'],'contractor'=>$d['contrata']?:null,'work_area'=>$d['area_trabajo']?:null,'job_title'=>$d['puesto']?:null,'employee_code'=>$d['codigo_empleado']?:null,'allergy_status'=>$d['estado_alergias'],'allergies'=>$d['alergias']?:null,'medical_history'=>$d['antecedentes']?:null,'active'=>(bool)$d['activo']
+            ])->forceFill(['company_id'=>$site->company_id,'created_by'=>$patient->exists?$patient->created_by:$request->user()->id])->save();
+        }});
+        return back()->with('status',count($records).' pacientes importados o actualizados.');
+    }
+
+    private function patientExcel(iterable $rows, string $name)
+    {
+        return response()->streamDownload(function() use($rows){$book=new Spreadsheet; try{$sheet=$book->getActiveSheet();$sheet->fromArray(self::EXCEL_HEADERS);$sheet->getStyle('A1:R1')->getFont()->setBold(true);$sheet->fromArray(is_array($rows)?$rows:collect($rows)->all(),null,'A2');$sheet->freezePane('A2');foreach(range('A','R') as $c)$sheet->getColumnDimension($c)->setWidth(20);(new Xlsx($book))->save('php://output');}finally{$book->disconnectWorksheets();}},$name,['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     public function show(Request $request, Patient $patient)

@@ -16,10 +16,12 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Throwable;
 
 class LogisticsController extends Controller
 {
+    private const MEDICATION_HEADERS = ['descripcion','presentacion','stock_inicial','stock_minimo','costo_unitario','activo'];
     public function index(Request $request)
     {
         $search = trim($request->validate(['q' => ['nullable', 'string', 'max:180']])['q'] ?? '');
@@ -98,6 +100,43 @@ class LogisticsController extends Controller
         }
 
         return $this->redirectTo($site, 'inventario', $medication ? 'Medicamento actualizado.' : 'Medicamento registrado.');
+    }
+
+    public function medicationTemplate(Request $request, Site $site)
+    {
+        $this->authorizeSite($request,$site);
+        return $this->medicationExcel([['Paracetamol 500 mg','Caja x 100 tabletas',100,20,'0.15','1']], 'plantilla-medicamentos.xlsx');
+    }
+
+    public function importMedications(Request $request, Site $site)
+    {
+        $this->authorizeSite($request,$site);
+        $canValueStock=$request->user()->hasPermission('logistics.valuation');
+        $file=$request->validate(['file'=>['required','file','mimes:xlsx,xls','max:10240']])['file'];
+        $rows=IOFactory::load($file->getRealPath())->getActiveSheet()->toArray(null,true,true,false);
+        $header=array_map(fn($v)=>mb_strtolower(trim((string)$v)),array_shift($rows)??[]);
+        if($header!==self::MEDICATION_HEADERS) throw ValidationException::withMessages(['file'=>'La estructura no coincide con la plantilla de medicamentos.']);
+        $errors=[];$records=[];
+        foreach(array_slice($rows,0,2000,true) as $i=>$row){
+            if(!array_filter($row,fn($v)=>$v!==null&&$v!==''))continue;
+            $d=array_combine($header,array_pad($row,count($header),null));
+            if(!$canValueStock && $d['costo_unitario']!==null && $d['costo_unitario']!==''){$errors[]='Fila '.($i+2).': no tienes permiso para cargar costos.';continue;}
+            $v=validator($d,['descripcion'=>['required','string','max:180'],'presentacion'=>['required','string','max:100'],'stock_inicial'=>['required','integer','min:0','max:1000000000'],'stock_minimo'=>['required','integer','min:0','max:1000000000'],'costo_unitario'=>['nullable','numeric','min:0','max:99999999.99'],'activo'=>['required',Rule::in(['0','1',0,1])]]);
+            if($v->fails()){$errors[]='Fila '.($i+2).': '.$v->errors()->first();continue;}$records[]=$d;
+        }
+        if($errors)throw ValidationException::withMessages(['file'=>implode(' | ',array_slice($errors,0,20))]);
+        DB::transaction(function()use($records,$site,$request){foreach($records as $d){
+            $existing=DB::table('medications')->where('site_id',$site->id)->whereRaw('LOWER(description) = ?',[mb_strtolower(trim($d['descripcion']))])->whereRaw('LOWER(presentation) = ?',[mb_strtolower(trim($d['presentacion']))])->first();
+            $values=['description'=>trim($d['descripcion']),'presentation'=>trim($d['presentacion']),'stock'=>(int)$d['stock_inicial'],'minimum_stock'=>(int)$d['stock_minimo'],'unit_cost'=>$d['costo_unitario']===''?null:$d['costo_unitario'],'active'=>(bool)$d['activo'],'updated_at'=>now()];
+            if($existing){DB::table('medications')->where('id',$existing->id)->update($values);$id=$existing->id;}else{$id=DB::table('medications')->insertGetId($values+['site_id'=>$site->id,'code'=>'MED-'.Str::ulid(),'created_at'=>now()]);}
+            if(!$existing && (int)$d['stock_inicial']>0)DB::table('medication_movements')->insert(['medication_id'=>$id,'user_id'=>$request->user()->id,'type'=>'entrada','quantity'=>(int)$d['stock_inicial'],'stock_after'=>(int)$d['stock_inicial'],'occurred_on'=>today('America/Lima')->toDateString(),'reason'=>'Carga inicial por importación Excel','created_at'=>now()]);
+        }});
+        return $this->redirectTo($site,'inventario',count($records).' medicamentos importados o actualizados.');
+    }
+
+    private function medicationExcel(iterable $rows,string $name)
+    {
+        return response()->streamDownload(function()use($rows){$book=new Spreadsheet;try{$sheet=$book->getActiveSheet();$sheet->fromArray(self::MEDICATION_HEADERS);$sheet->getStyle('A1:F1')->getFont()->setBold(true);$sheet->fromArray(is_array($rows)?$rows:collect($rows)->all(),null,'A2');$sheet->freezePane('A2');foreach(range('A','F')as$c)$sheet->getColumnDimension($c)->setWidth(24);(new Xlsx($book))->save('php://output');}finally{$book->disconnectWorksheets();}},$name,['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     public function status(Request $request, Site $site, int $medication)

@@ -7,11 +7,15 @@
             <h1 class="mb-1">Pacientes</h1>
             <p class="mb-0">Padrón de pacientes por empresa y sede</p>
         </div>
-        @if ($sites->isNotEmpty() && auth()->user()->hasPermission('patients.create'))
+        @if ($sites->isNotEmpty())<div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary" href="{{ route('patients.export') }}"><i class="fa-solid fa-file-excel me-1"></i>Exportar Excel</a>
+        @if (auth()->user()->hasPermission('patients.create'))
+            <a class="btn btn-outline-primary" href="{{ route('patients.template') }}"><i class="fa-solid fa-download me-1"></i>Plantilla Excel</a>
+            <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#patientImport"><i class="fa-solid fa-file-import me-1"></i>Importar Excel</button>
             <a class="btn btn-info configuration-create" href="{{ route('patients.create') }}">
                 <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i> Registrar paciente
             </a>
-        @endif
+        @endif</div>@endif
     </header>
     @include('access.feedback')
     @if ($sites->isEmpty())
@@ -49,4 +53,5 @@
         {{ $patients->links('pagination::bootstrap-5') }}
     @endif
 </div>
+@if($sites->isNotEmpty() && auth()->user()->hasPermission('patients.create'))<div class="modal fade" id="patientImport" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="POST" enctype="multipart/form-data" action="{{ route('patients.import') }}">@csrf<div class="modal-header"><h2 class="modal-title h5">Importar pacientes</h2><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><input class="form-control" type="file" name="file" accept=".xlsx,.xls" required></div><div class="modal-footer"><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Importar</button></div></form></div></div>@endif
 @endsection
