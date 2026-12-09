@@ -37,23 +37,25 @@ class LogisticsController extends Controller
         $rows = collect();
         $catalog = collect();
         $alerts = 0;
-        $canValueStock = $tab === 'inventario' && $request->user()->hasPermission('logistics.valuation');
+        $inventoryType = $tab === 'botiquines' ? 'first_aid' : 'medication';
+        $canValueStock = in_array($tab, ['inventario', 'botiquines'], true) && $request->user()->hasPermission('logistics.valuation');
         $inventoryValue = null;
+        $contractors = $site ? DB::table('contractors')->where('company_id', $site->company_id)->orderBy('name')->get(['id', 'name']) : collect();
 
         if ($site) {
             if (!$newRequest) {
                 $query = $tab === 'solicitudes' ? $this->requests($site) : $this->reportQuery($site, $tab, $canValueStock);
-                if ($tab === 'inventario' && $search !== '') {
+                if (in_array($tab, ['inventario', 'botiquines'], true) && $search !== '') {
                     $query->where('description', 'like', '%'.$search.'%');
                 }
                 if ($canValueStock) {
-                    $inventoryValue = DB::table('medications')->where('site_id', $site->id)
+                    $inventoryValue = DB::table('medications')->where('site_id', $site->id)->where('inventory_type', $inventoryType)
                         ->selectRaw('SUM(unit_cost * stock) AS total, COUNT(CASE WHEN unit_cost IS NULL AND stock > 0 THEN 1 END) AS unpriced')
                         ->first();
                 }
                 $rows = $this->applyDates($query, $tab, $dates)->paginate(20)->withQueryString();
             }
-            $alerts = DB::table('medications')->where('site_id', $site->id)->where('active', true)
+            $alerts = DB::table('medications')->where('site_id', $site->id)->where('inventory_type', $inventoryType)->where('active', true)
                 ->whereColumn('stock', '<=', 'minimum_stock')->count();
             if ($newRequest) {
                 $catalog = DB::table('medications')->where('site_id', $site->id)->where('active', true)
@@ -61,7 +63,7 @@ class LogisticsController extends Controller
             }
         }
 
-        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue', 'search'));
+        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue', 'search', 'inventoryType', 'contractors'));
     }
 
     public function saveMedication(Request $request, Site $site, ?int $medication = null)
@@ -73,11 +75,13 @@ class LogisticsController extends Controller
             'description' => ['required', 'string', 'max:180'],
             'presentation' => ['required', 'string', 'max:100'],
             'minimum_stock' => ['required', 'integer', 'min:0', 'max:1000000000'],
+            'inventory_type' => ['sometimes', Rule::in(['medication', 'first_aid'])],
         ];
         if ($canValueStock) {
             $rules['unit_cost'] = ['sometimes', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'];
         }
         $data = $request->validateWithBag($medication ? 'medication'.$medication : 'medicationNew', $rules);
+        $data['inventory_type'] = $request->input('inventory_type', 'medication');
         $data['updated_at'] = now();
 
         if ($medication) {
@@ -94,12 +98,13 @@ class LogisticsController extends Controller
         } else {
             DB::table('medications')->insert($data + [
                 'site_id' => $site->id,
-                'code' => 'MED-'.Str::ulid(),
+                'code' => ($data['inventory_type'] === 'first_aid' ? 'BOT-' : 'MED-').Str::ulid(),
                 'created_at' => now(),
             ]);
         }
 
-        return $this->redirectTo($site, 'inventario', $medication ? 'Medicamento actualizado.' : 'Medicamento registrado.');
+        $tab = $data['inventory_type'] === 'first_aid' ? 'botiquines' : 'inventario';
+        return $this->redirectTo($site, $tab, $medication ? 'Artículo actualizado.' : 'Artículo registrado.');
     }
 
     public function medicationTemplate(Request $request, Site $site)
@@ -144,22 +149,27 @@ class LogisticsController extends Controller
         $this->authorizeSite($request, $site);
         $data = $request->validate(['active' => ['required', 'boolean']]);
         $query = $this->medication($site, $medication);
-        abort_unless($query->exists(), 404);
+        $item = $query->first(['inventory_type']);
+        abort_unless($item, 404);
         $active = (bool) $data['active'];
         $query->update(['active' => $active, 'updated_at' => now()]);
 
-        return $this->redirectTo($site, 'inventario', $active ? 'Medicamento activado.' : 'Medicamento desactivado.');
+        return $this->redirectTo($site, $item->inventory_type === 'first_aid' ? 'botiquines' : 'inventario', $active ? 'Artículo activado.' : 'Artículo desactivado.');
     }
 
     public function movement(Request $request, Site $site, int $medication)
     {
         $this->authorizeSite($request, $site);
         $bag = 'movement'.$medication;
+        $inventoryItem = $this->medication($site, $medication)->first();
+        abort_unless($inventoryItem, 404);
         $data = $request->validateWithBag($bag, [
             'type' => ['required', Rule::in(['entrada', 'salida'])],
             'quantity' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'occurred_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.today('America/Lima')->toDateString()],
             'reason' => ['required', 'string', 'max:250'],
+            'contractor_id' => $inventoryItem->inventory_type === 'first_aid' && $request->input('type') === 'salida'
+                ? ['required', 'integer', Rule::exists('contractors', 'id')->where('company_id', $site->company_id)] : ['nullable'],
         ]);
 
         $alert = DB::transaction(function () use ($request, $site, $medication, $data, $bag) {
@@ -179,12 +189,15 @@ class LogisticsController extends Controller
                 'user_id' => $request->user()->id,
                 'stock_after' => $stock,
                 'created_at' => now(),
+                'contractor_id' => $item->inventory_type === 'first_aid' && !$isEntry ? $data['contractor_id'] : null,
+                'delivery_unit_cost' => $item->inventory_type === 'first_aid' && !$isEntry ? $item->unit_cost : null,
             ]);
 
             return $stock <= $item->minimum_stock;
         }, 3);
 
-        return $this->redirectTo($site, 'inventario', 'Movimiento registrado.')
+        $inventoryType = DB::table('medications')->where('id', $medication)->value('inventory_type');
+        return $this->redirectTo($site, $inventoryType === 'first_aid' ? 'botiquines' : 'inventario', 'Movimiento registrado.')
             ->with('logistics_alert', $alert ? 'El medicamento quedó en stock mínimo o por debajo.' : null);
     }
 
@@ -230,7 +243,7 @@ class LogisticsController extends Controller
         $this->authorizeSite($request, $site);
         $search = trim($request->validate(['q' => ['nullable', 'string', 'max:180']])['q'] ?? '');
         $tab = $this->tab($request);
-        $includeCosts = $tab === 'inventario' && $request->user()->hasPermission('logistics.valuation');
+        $includeCosts = in_array($tab, ['inventario', 'botiquines'], true) && $request->user()->hasPermission('logistics.valuation');
         $headers = match ($tab) {
             'movimientos' => ['Fecha', 'Código', 'Medicamento', 'Tipo', 'Cantidad', 'Saldo', 'Motivo', 'Responsable'],
             'solicitudes' => ['Solicitud', 'Fecha', 'Código', 'Medicamento', 'Cantidad', 'Responsable', 'Observaciones'],
@@ -240,7 +253,7 @@ class LogisticsController extends Controller
             $headers = [...$headers, 'Costo unitario (S/)', 'Valorización (S/)'];
         }
         $query = $this->reportQuery($site, $tab, $includeCosts);
-        if ($tab === 'inventario' && $search !== '') {
+        if (in_array($tab, ['inventario', 'botiquines'], true) && $search !== '') {
             $query->where('description', 'like', '%'.$search.'%');
         }
         $query = $this->applyDates($query, $tab, DateRange::fromRequest($request));
@@ -437,7 +450,7 @@ class LogisticsController extends Controller
     {
         $tab = $request->query('tab', 'inventario');
 
-        return in_array($tab, ['inventario', 'movimientos', 'solicitudes'], true) ? $tab : 'inventario';
+        return in_array($tab, ['inventario', 'botiquines', 'movimientos', 'solicitudes'], true) ? $tab : 'inventario';
     }
 
     private function reportQuery(Site $site, string $tab, bool $includeCosts = false)
@@ -455,7 +468,8 @@ class LogisticsController extends Controller
                 ->select('r.id', 'r.created_at', 'r.notes', 'i.code', 'i.description', 'd.quantity', 'u.name as responsible')
                 ->orderByDesc('r.id')->orderBy('d.id'),
             default => DB::table('medications')->where('site_id', $site->id)
-                ->select('id', 'code', 'description', 'presentation', 'minimum_stock', 'stock', 'active', 'created_at', 'updated_at')
+                ->where('inventory_type', $tab === 'botiquines' ? 'first_aid' : 'medication')
+                ->select('id', 'inventory_type', 'code', 'description', 'presentation', 'minimum_stock', 'stock', 'active', 'created_at', 'updated_at')
                 ->when($includeCosts, fn ($query) => $query->addSelect('unit_cost')->selectRaw('unit_cost * stock AS inventory_value'))
                 ->orderBy('description')->orderBy('id'),
         };

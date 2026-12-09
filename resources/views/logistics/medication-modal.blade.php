@@ -4,8 +4,9 @@
         <form class="modal-content configuration-modal" method="POST" action="{{ $item ? route('logistics.update', [$site, $item->id]) : route('logistics.store', $site) }}">
             @csrf
             @if ($item) @method('PUT') @endif
+            <input type="hidden" name="inventory_type" value="{{ $item->inventory_type ?? $inventoryType }}">
             <div class="modal-header">
-                <h2 class="h5 modal-title" id="{{ $bag }}-title">{{ $item ? 'Editar medicamento' : 'Registrar medicamento' }}</h2>
+                <h2 class="h5 modal-title" id="{{ $bag }}-title">{{ $item ? 'Editar artículo' : ($inventoryType === 'first_aid' ? 'Registrar artículo de botiquín' : 'Registrar medicamento') }}</h2>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
@@ -35,7 +36,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" class="btn btn-primary">Guardar medicamento</button>
+                <button type="submit" class="btn btn-primary">Guardar</button>
             </div>
         </form>
     </div>

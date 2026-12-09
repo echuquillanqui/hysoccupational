@@ -44,6 +44,7 @@ class ValuationController extends Controller
         $query = null;
         $medicationTotals = null;
         $contractorTotals = null;
+        $firstAidRows = collect();
         if ($site && $tab === 'medicamentos') {
             $query = $this->deliveryMovements($site->id)
                 ->join('prescription_items as i', fn ($join) => $join
@@ -69,6 +70,28 @@ class ValuationController extends Controller
                     SUM(".self::NET_UNITS.") AS units, SUM((".self::NET_UNITS.") * m.delivery_unit_cost) AS total,
                     COUNT(CASE WHEN m.delivery_unit_cost IS NULL THEN 1 END) AS missing")
                 ->orderByDesc('total')->get();
+            $firstAidQuery = DB::table('medication_movements as fm')->join('medications as fi', 'fi.id', '=', 'fm.medication_id')
+                ->join('contractors as fc', 'fc.id', '=', 'fm.contractor_id')
+                ->where('fi.site_id', $site->id)->where('fi.inventory_type', 'first_aid')->where('fm.type', 'salida');
+            if ($contractor === 'kolpa') $firstAidQuery->whereRaw('1 = 0');
+            elseif ($contractor !== '') $firstAidQuery->where('fm.contractor_id', (int) $contractor);
+            if ($search !== '') $firstAidQuery->where(fn ($match) => $match->where('fi.description', 'like', '%'.$search.'%')->orWhere('fi.code', 'like', '%'.$search.'%'));
+            $dates->apply($firstAidQuery, 'fm.occurred_on', dateOnly: true);
+            $firstAidRows = (clone $firstAidQuery)->select('fm.*', 'fi.code', 'fi.description', 'fi.presentation', 'fc.name as contractor')->get();
+            $firstAidSummary = (clone $firstAidQuery)->selectRaw('SUM(fm.quantity) AS units, SUM(fm.quantity * fm.delivery_unit_cost) AS total,
+                COUNT(CASE WHEN fm.delivery_unit_cost IS NULL THEN 1 END) AS missing')->first();
+            $summary->units = (int) $summary->units + (int) ($firstAidSummary->units ?? 0);
+            $summary->total = (float) $summary->total + (float) ($firstAidSummary->total ?? 0);
+            $summary->missing = (int) $summary->missing + (int) ($firstAidSummary->missing ?? 0);
+            $firstAidByContractor = $firstAidRows->groupBy('contractor')->map(fn ($items, $name) => (object) [
+                'affiliation' => 'contractor', 'contractor' => $name, 'units' => $items->sum('quantity'),
+                'total' => $items->sum(fn ($item) => $item->delivery_unit_cost === null ? 0 : $item->quantity * $item->delivery_unit_cost),
+                'missing' => $items->whereNull('delivery_unit_cost')->count(),
+            ]);
+            $contractorTotals = $contractorTotals->concat($firstAidByContractor)->groupBy(fn ($item) => $item->affiliation === 'kolpa' ? 'KOLPA' : $item->contractor)
+                ->map(fn ($items) => (object) ['affiliation' => $items->first()->affiliation, 'contractor' => $items->first()->contractor,
+                    'units' => $items->sum('units'), 'total' => $items->sum('total'), 'missing' => $items->sum('missing')])
+                ->sortByDesc('total')->values();
             if ($format) {
                 $grouped = (clone $query)->groupBy('m.medication_id')
                     ->selectRaw('MAX(i.description) AS description, MAX(i.presentation) AS presentation,
@@ -123,7 +146,7 @@ class ValuationController extends Controller
 
         if ($format) {
             return (new ValuationReport)->download($format, $site, $tab, $status, $dates, $search, $summary, $query->cursor(),
-                $medicationTotals, $contractorTotals, $contractor);
+                $medicationTotals, $contractorTotals, $contractor, $firstAidRows);
         }
         $rows = $query?->paginate(20)->withQueryString();
 

@@ -169,6 +169,36 @@ class LogisticsTest extends TestCase
             ->assertSessionHasErrors('items.0.medication_id');
     }
 
+    public function test_first_aid_supplies_have_an_independent_inventory(): void
+    {
+        $company = Company::create(['ruc' => '20999999991', 'legal_name' => 'Empresa']);
+        $site = $company->sites()->create(['name' => 'Principal']);
+        $this->actingAs(User::factory()->create(['is_system_admin' => true]));
+
+        $this->post(route('logistics.store', $site), [
+            'inventory_type' => 'first_aid', 'description' => 'Gasa estéril 10x10 cm',
+            'presentation' => 'Unidad', 'minimum_stock' => 10, 'unit_cost' => '2.59',
+        ])->assertRedirect(route('logistics.index', ['site' => $site->id, 'tab' => 'botiquines']));
+
+        $item = DB::table('medications')->sole();
+        $this->assertSame('first_aid', $item->inventory_type);
+        $this->assertStringStartsWith('BOT-', $item->code);
+        $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'botiquines']))
+            ->assertOk()->assertSee('implementación de botiquines')->assertSee('Gasa estéril 10x10 cm');
+        $contractor = DB::table('contractors')->insertGetId([
+            'company_id' => $company->id, 'name' => 'Contrata botiquín', 'normalized_name' => 'contrata botiquin',
+        ]);
+        $movement = route('logistics.movement', [$site, $item->id]);
+        $base = ['occurred_on' => today('America/Lima')->toDateString(), 'reason' => 'Implementación'];
+        $this->post($movement, $base + ['type' => 'entrada', 'quantity' => 5])->assertRedirect();
+        $this->post($movement, $base + ['type' => 'salida', 'quantity' => 2, 'contractor_id' => $contractor])->assertRedirect();
+        $this->assertDatabaseHas('medication_movements', [
+            'medication_id' => $item->id, 'type' => 'salida', 'quantity' => 2, 'contractor_id' => $contractor,
+            'delivery_unit_cost' => '2.59',
+        ]);
+        $this->getJson(route('clinical-history.medications', ['q' => 'Gasa']))->assertOk()->assertJsonCount(0);
+    }
+
     public function test_partial_receipts_add_stock_once_and_store_the_cargo_photo(): void
     {
         $disk = Storage::fake('local');

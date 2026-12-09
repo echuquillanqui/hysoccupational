@@ -39,7 +39,7 @@ class ClinicalHistoryController extends Controller
         $term = trim($data['q']);
         $pattern = '%'.$term.'%';
 
-        $medications = DB::table('medications')->where('site_id', $site->id)->where('active', true)
+        $medications = DB::table('medications')->where('site_id', $site->id)->where('inventory_type', 'medication')->where('active', true)
             ->where(fn ($query) => $query->where('code', 'like', $pattern)
                 ->orWhere('description', 'like', $pattern)
                 ->orWhere('presentation', 'like', $pattern))
@@ -98,10 +98,10 @@ class ClinicalHistoryController extends Controller
             $prescriptions = DB::table('prescriptions')->where('attention_order_id', $order)->latest('id')->get();
             $canPrescribe = !$record->completed_at && $request->user()->hasPermission('clinical-history.edit');
             $site = WorkSite::current($request);
-            $hasMedications = $canPrescribe && DB::table('medications')->where('site_id', $site->id)->where('active', true)->exists();
+            $hasMedications = $canPrescribe && DB::table('medications')->where('site_id', $site->id)->where('inventory_type', 'medication')->where('active', true)->exists();
             $oldMedicationIds = collect($request->old('items', []))->pluck('medication_id')->filter()->unique();
             $medications = $canPrescribe && $oldMedicationIds->isNotEmpty()
-                ? DB::table('medications')->where('site_id', $site->id)->whereIn('id', $oldMedicationIds)
+                ? DB::table('medications')->where('site_id', $site->id)->where('inventory_type', 'medication')->whereIn('id', $oldMedicationIds)
                     ->get(['id', 'code', 'description', 'presentation', 'stock'])
                 : collect();
             $diagnosis = $canPrescribe ? $this->latestDiagnosis($order) : null;
@@ -167,7 +167,7 @@ class ClinicalHistoryController extends Controller
                 return;
             }
             abort_if($record->completed_at, 409, 'La atención está finalizada.');
-            $medications = DB::table('medications')->where('site_id', $site->id)
+            $medications = DB::table('medications')->where('site_id', $site->id)->where('inventory_type', 'medication')
                 ->whereIn('id', array_column($data['items'], 'medication_id'))
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             foreach ($data['items'] as $index => $item) {

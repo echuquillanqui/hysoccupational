@@ -17,7 +17,7 @@ class ValuationReport
 {
     public function download(string $format, Site $site, string $tab, string $status, DateRange $dates, string $search,
         object $summary, LazyCollection $records, ?Collection $medicationTotals, ?Collection $contractorTotals,
-        string $contractorFilter = '')
+        string $contractorFilter = '', ?Collection $firstAidRows = null)
     {
         $medications = $tab === 'medicamentos';
         $title = 'Valorización de '.$tab;
@@ -62,7 +62,7 @@ class ValuationReport
             $row->affiliation === 'kolpa' ? 'KOLPA' : 'CONTRATA', $row->contractor,
             $row->code, $row->description, $row->presentation, $row->type === 'entrada' ? 'Devolución' : 'Entrega', (int) $row->quantity,
             $row->delivery_unit_cost === null ? null : (float) $row->delivery_unit_cost,
-            $row->delivery_value === null ? null : (float) $row->delivery_value,
+            $row->delivery_value === null ? null : (float) $row->delivery_value, 'medication',
         ] : [
             sprintf('OA-%06d', $row->id), $row->first_names, $row->last_names, $row->document_number,
             match ($row->affiliation) {
@@ -73,6 +73,14 @@ class ValuationReport
             $row->affiliation === 'contractor' ? $row->contractor : null, $row->work_area, $row->job_position,
             $this->date($row->completed_at ?? $row->created_at), $row->completed_at ? 'Finalizada' : 'Pendiente',
         ]);
+        if ($medications && $firstAidRows?->isNotEmpty()) {
+            $rows = $rows->concat($firstAidRows->map(fn ($row) => [
+                $this->date($row->created_at), null, 'CONTRATA', $row->contractor, $row->code, $row->description,
+                $row->presentation, 'Entrega', (int) $row->quantity,
+                $row->delivery_unit_cost === null ? null : (float) $row->delivery_unit_cost,
+                $row->delivery_unit_cost === null ? null : (float) $row->quantity * (float) $row->delivery_unit_cost, 'first_aid',
+            ]));
+        }
         if ($medications && $contractorFilter === '') {
             $rows = $rows->collect();
         }
@@ -97,7 +105,7 @@ class ValuationReport
                         $sheet = $firstSheet ? $book->getActiveSheet() : $book->createSheet();
                         $firstSheet = false;
                         $title = $this->sheetTitle((string) $companyRows->first()[2] === 'KOLPA' ? 'KOLPA' : (string) $companyRows->first()[3], $usedTitles);
-                        $this->writeSheet($sheet->setTitle($title), $headers, $companyRows);
+                        $this->writeContractorValuationSheet($sheet->setTitle($title), $companyRows);
                     }
                     if ($groups->isEmpty()) {
                         $book->getActiveSheet()->setTitle('SIN MOVIMIENTOS');
@@ -195,5 +203,52 @@ class ValuationReport
         }
         $used[] = mb_strtolower($title);
         return $title;
+    }
+
+    private function writeContractorValuationSheet(Worksheet $sheet, Collection $rows): void
+    {
+        $company = $rows->first()[2] === 'KOLPA' ? 'KOLPA' : ($rows->first()[3] ?: 'SIN CONTRATA');
+        $currentRow = 1;
+        $subtotals = [];
+        foreach ([
+            'medication' => 'II. ADMINISTRACIÓN DE MEDICAMENTOS',
+            'first_aid' => 'II. IMPLEMENTACIÓN DE BOTIQUINES',
+        ] as $kind => $sectionTitle) {
+            $sectionRows = $rows->filter(fn ($row) => ($row[11] ?? 'medication') === $kind);
+            if ($sectionRows->isEmpty()) continue;
+            $grouped = $sectionRows->groupBy(fn ($row) => implode('|', [$row[4], $row[5], $row[6], $row[9]]))->map(function ($items) {
+                $first = $items->first();
+                $quantity = $items->sum(fn ($row) => $row[7] === 'Devolución' ? -(int) $row[8] : (int) $row[8]);
+                return [$first[5].($first[6] ? ' · '.$first[6] : ''), $quantity, $first[9], round($quantity * (float) $first[9], 2)];
+            })->filter(fn ($row) => $row[1] !== 0)->values();
+            $titleRow = $currentRow;
+            $headerRow = $currentRow + 1;
+            $sheet->mergeCells('A'.$titleRow.':F'.$titleRow);
+            $sheet->setCellValue('A'.$titleRow, $sectionTitle);
+            $sheet->fromArray(['N°', 'EMPRESA', 'MEDICAMENTO', 'CANTIDAD', 'COSTO UNIT. SIN IGV', 'TOTAL SIN IGV'], null, 'A'.$headerRow);
+            foreach ($grouped as $index => $row) {
+                $sheet->fromArray([[$index + 1, $company, $row[0], $row[1], $row[2], $row[3]]], null, 'A'.($headerRow + $index + 1));
+            }
+            $subtotalRow = $headerRow + $grouped->count() + 1;
+            $sheet->mergeCells('A'.$subtotalRow.':E'.$subtotalRow);
+            $sheet->setCellValue('A'.$subtotalRow, 'SUBTOTAL SIN IGV');
+            $sheet->setCellValue('F'.$subtotalRow, '=SUM(F'.($headerRow + 1).':F'.($subtotalRow - 1).')');
+            $sheet->getStyle('A'.$titleRow.':F'.$headerRow)->getFont()->setBold(true);
+            $sheet->getStyle('A'.$titleRow.':F'.$headerRow)->getFill()->setFillType('solid')->getStartColor()->setRGB('FFF200');
+            $sheet->getStyle('A'.$subtotalRow.':F'.$subtotalRow)->getFill()->setFillType('solid')->getStartColor()->setRGB('39FF88');
+            $sheet->getStyle('A'.$subtotalRow.':F'.$subtotalRow)->getFont()->setBold(true);
+            $subtotals[] = 'F'.$subtotalRow;
+            $currentRow = $subtotalRow + 2;
+        }
+        $totalRow = $currentRow;
+        $sheet->mergeCells('A'.$totalRow.':E'.$totalRow);
+        $sheet->setCellValue('A'.$totalRow, 'TOTAL');
+        $sheet->setCellValue('F'.$totalRow, '='.implode('+', $subtotals));
+        $sheet->getStyle('A'.$totalRow.':F'.$totalRow)->getFill()->setFillType('solid')->getStartColor()->setRGB('FFFACD');
+        $sheet->getStyle('A'.$totalRow.':F'.$totalRow)->getFont()->setBold(true);
+        $sheet->getStyle('A1:F'.$totalRow)->getBorders()->getAllBorders()->setBorderStyle('thin');
+        $sheet->getStyle('E3:F'.$totalRow)->getNumberFormat()->setFormatCode('"S/" #,##0.00');
+        foreach (['A'=>7, 'B'=>28, 'C'=>48, 'D'=>12, 'E'=>22, 'F'=>20] as $column => $width) $sheet->getColumnDimension($column)->setWidth($width);
+        $sheet->freezePane('A3');
     }
 }

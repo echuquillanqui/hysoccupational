@@ -8,9 +8,9 @@
             <h1 class="mb-1">Logística</h1>
             <p class="mb-0">Inventario, movimientos y solicitudes de medicamentos</p>
         </div>
-        @if ($site && $tab === 'inventario' && $actor->hasPermission('logistics.create'))
+        @if ($site && in_array($tab, ['inventario', 'botiquines'], true) && $actor->hasPermission('logistics.create'))
             <button type="button" class="btn btn-info configuration-create" data-bs-toggle="modal" data-bs-target="#medicationNew">
-                <i class="fa-solid fa-plus me-1" aria-hidden="true"></i> Registrar medicamento
+                <i class="fa-solid fa-plus me-1" aria-hidden="true"></i> {{ $tab === 'botiquines' ? 'Registrar artículo' : 'Registrar medicamento' }}
             </button>
         @endif
     </header>
@@ -33,7 +33,7 @@
         @endif
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <nav class="nav nav-pills flex-wrap" aria-label="Logística">
-                @foreach (['inventario' => ['fa-capsules', 'Inventario'], 'movimientos' => ['fa-right-left', 'Movimientos'], 'solicitudes' => ['fa-file-circle-plus', 'Solicitudes']] as $key => [$icon, $label])
+                @foreach (['inventario' => ['fa-capsules', 'Medicamentos'], 'botiquines' => ['fa-kit-medical', 'Botiquines'], 'movimientos' => ['fa-right-left', 'Movimientos'], 'solicitudes' => ['fa-file-circle-plus', 'Solicitudes']] as $key => [$icon, $label])
                     <a class="nav-link {{ $tab === $key ? 'active' : '' }}" href="{{ route('logistics.index', ['site' => $site->id, 'tab' => $key] + $dates->parameters()) }}" @if ($tab === $key) aria-current="page" @endif>
                         <i class="fa-solid {{ $icon }} me-1" aria-hidden="true"></i>{{ $label }}
                     </a>
@@ -68,15 +68,16 @@
         @include('shared.date-filter', [
             'url' => route('logistics.index'), 'preserve' => ['site' => $site->id, 'tab' => $tab],
             'label' => $tab === 'movimientos' ? 'Fecha del movimiento' : 'Fecha de registro',
-            'searchField' => $tab === 'inventario' ? [
-                'label' => 'Nombre del medicamento', 'value' => $search, 'max' => 180,
-                'placeholder' => 'Ej. Paracetamol',
+            'searchField' => in_array($tab, ['inventario', 'botiquines'], true) ? [
+                'label' => $tab === 'botiquines' ? 'Nombre del artículo' : 'Nombre del medicamento', 'value' => $search, 'max' => 180,
+                'placeholder' => $tab === 'botiquines' ? 'Ej. Gasa estéril' : 'Ej. Paracetamol',
             ] : null,
         ])
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-body pb-2"><h2 class="h5">{{ match ($tab) {
                 'movimientos' => 'Historial de entradas y salidas',
                 'solicitudes' => 'Solicitudes registradas',
+                'botiquines' => 'Inventario para implementación de botiquines',
                 default => 'Inventario de medicamentos',
             } }}</h2></div>
             @if ($inventoryValue)
@@ -89,8 +90,8 @@
             @endif
             <div class="table-responsive" tabindex="0" aria-label="Registros de logística">
                 <table class="table align-middle mb-0">
-                    @if ($tab === 'inventario')
-                        <thead class="table-light"><tr><th>Código</th><th>Medicamento</th><th>Mínimo</th><th>Stock actual</th>
+                    @if (in_array($tab, ['inventario', 'botiquines'], true))
+                        <thead class="table-light"><tr><th>Código</th><th>{{ $tab === 'botiquines' ? 'Artículo de botiquín' : 'Medicamento' }}</th><th>Mínimo</th><th>Stock actual</th>
                             @if ($canValueStock)<th>Costo unitario</th><th>Valorización</th>@endif
                             <th>Estado</th><th>Opciones</th></tr></thead>
                         <tbody>
@@ -187,7 +188,7 @@
         </div>
         {{ $rows->links('pagination::bootstrap-5') }}
         @endif
-        @if ($tab === 'inventario')
+        @if (in_array($tab, ['inventario', 'botiquines'], true))
             @if ($actor->hasPermission('logistics.create'))
                 @include('logistics.medication-modal', ['item' => null])
             @endif
