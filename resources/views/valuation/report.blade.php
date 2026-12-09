@@ -25,6 +25,15 @@
     @endforeach
     <h2>Totales</h2>
     @if ($medicationSummary !== null)
+        <h2>Resumen por contrata</h2>
+        <table>
+            <thead><tr><th>Empresa</th><th>Unidades netas</th><th>Importe sin IGV (S/)</th><th>Movimientos sin costo</th></tr></thead>
+            <tbody>@foreach($contractorSummary as [$company, $units, $amount, $missing])
+                <tr @class(['total' => $loop->last])><th>{{ $company }}</th><td class="number">{{ $units }}</td>
+                    <td class="number">{{ number_format($amount, 2) }}</td><td class="number">{{ $missing }}</td></tr>
+            @endforeach</tbody>
+        </table>
+        <h2>Resumen por medicamento</h2>
         <table>
             <thead><tr>@foreach ($medicationSummaryHeaders as $header)<th scope="col">{{ $header }}</th>@endforeach</tr></thead>
             <tbody>

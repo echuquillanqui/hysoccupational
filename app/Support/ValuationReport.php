@@ -16,7 +16,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 class ValuationReport
 {
     public function download(string $format, Site $site, string $tab, string $status, DateRange $dates, string $search,
-        object $summary, LazyCollection $records, ?Collection $medicationTotals)
+        object $summary, LazyCollection $records, ?Collection $medicationTotals, ?Collection $contractorTotals)
     {
         $medications = $tab === 'medicamentos';
         $title = 'Valorización de '.$tab;
@@ -48,13 +48,18 @@ class ValuationReport
         if ($summary->missing) {
             $medicationSummaryNote .= ' Movimientos sin costo: '.(int) $summary->missing.'.';
         }
+        $contractorSummary = $contractorTotals?->map(fn ($item) => [
+            $item->affiliation === 'kolpa' ? 'KOLPA' : ($item->contractor ?? 'Contrata sin identificar'),
+            (int) $item->units, $item->total === null ? null : (float) $item->total, (int) $item->missing,
+        ])->push(['TOTAL GENERAL', (int) $summary->units, (float) $summary->total, (int) $summary->missing]);
         $headers = $medications
-            ? ['Fecha', 'Receta', 'Código', 'Medicamento', 'Presentación', 'Movimiento', 'Unidades', 'Costo unitario (S/)', 'Importe neto (S/)']
+            ? ['Fecha', 'Receta', 'Vínculo', 'Contrata', 'Código', 'Medicamento', 'Presentación', 'Movimiento', 'Unidades', 'Costo unitario (S/)', 'Importe neto (S/)']
             : ['Orden', 'Nombres', 'Apellidos', 'DNI / documento', 'Vínculo laboral', 'Subcontrata', 'Área', 'Cargo', 'Fecha', 'Estado'];
-        $moneyColumns = $medications ? [7, 8] : [];
+        $moneyColumns = $medications ? [9, 10] : [];
         $rows = $records->map(fn ($row) => $medications ? [
-            $this->date($row->created_at), sprintf('RM-%06d', $row->prescription_id), $row->code,
-            $row->description, $row->presentation, $row->type === 'entrada' ? 'Devolución' : 'Entrega', (int) $row->quantity,
+            $this->date($row->created_at), sprintf('RM-%06d', $row->prescription_id),
+            $row->affiliation === 'kolpa' ? 'KOLPA' : 'CONTRATA', $row->contractor,
+            $row->code, $row->description, $row->presentation, $row->type === 'entrada' ? 'Devolución' : 'Entrega', (int) $row->quantity,
             $row->delivery_unit_cost === null ? null : (float) $row->delivery_unit_cost,
             $row->delivery_value === null ? null : (float) $row->delivery_value,
         ] : [
@@ -70,13 +75,13 @@ class ValuationReport
         $filename = 'valorizacion-'.$tab.'.'.$format;
         if ($format === 'pdf') {
             return Pdf::loadView('valuation.report', compact('title', 'scope', 'attentionTotals', 'headers', 'rows', 'moneyColumns',
-                'medicationSummary', 'medicationSummaryHeaders', 'medicationSummaryNote'))
+                'medicationSummary', 'medicationSummaryHeaders', 'medicationSummaryNote', 'contractorSummary'))
                 ->setPaper('a4', 'landscape')->download($filename)
                 ->header('Cache-Control', 'private, no-store');
         }
 
         return response()->streamDownload(function () use ($headers, $rows, $scope, $attentionTotals, $moneyColumns,
-            $medicationSummary, $medicationSummaryHeaders, $medicationSummaryNote) {
+            $medicationSummary, $medicationSummaryHeaders, $medicationSummaryNote, $contractorSummary) {
             $book = new Spreadsheet;
             try {
                 $book->getProperties()->setDescription(implode(' | ', array_map(fn ($entry) => implode(': ', $entry), $scope)));
@@ -97,6 +102,15 @@ class ValuationReport
                     $totalsSheet->getStyle('D2:D'.$lastRow)->getNumberFormat()->setFormatCode('#,##0.00');
                     $totalsSheet->getStyle('A'.$lastRow.':D'.$lastRow)->getFont()->setBold(true);
                     $totalsSheet->getComment('B1')->getText()->createTextRun($medicationSummaryNote);
+                    $contractorsSheet = $book->createSheet()->setTitle('Por contrata');
+                    $contractorLastRow = $this->writeSheet($contractorsSheet,
+                        ['Contrata', 'Unidades netas', 'Importe sin IGV (S/)', 'Movimientos sin costo'], $contractorSummary);
+                    $contractorsSheet->getColumnDimension('A')->setWidth(42);
+                    $contractorsSheet->getColumnDimension('B')->setWidth(20);
+                    $contractorsSheet->getColumnDimension('C')->setWidth(24);
+                    $contractorsSheet->getColumnDimension('D')->setWidth(24);
+                    $contractorsSheet->getStyle('C2:C'.$contractorLastRow)->getNumberFormat()->setFormatCode('#,##0.00');
+                    $contractorsSheet->getStyle('A'.$contractorLastRow.':D'.$contractorLastRow)->getFont()->setBold(true);
                 } else {
                     $lastRow = $this->writeSheet($totalsSheet, ['Concepto', 'Valor'], [...$scope, ...$attentionTotals]);
                     $totalsSheet->getColumnDimension('A')->setWidth(31);

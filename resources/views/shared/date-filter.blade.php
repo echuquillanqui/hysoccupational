@@ -25,7 +25,8 @@
         @foreach($extraFields ?? [] as $extraField)
             <div>
                 <label class="form-label" for="{{ $extraField['id'] }}">{{ $extraField['label'] }}</label>
-                <select class="form-select" id="{{ $extraField['id'] }}" name="{{ $extraField['name'] }}">
+                <select class="form-select" id="{{ $extraField['id'] }}" name="{{ $extraField['name'] }}"
+                    @if($extraField['searchable'] ?? false) data-catalog-picker data-live-search="true" title="{{ $extraField['label'] }}" @endif>
                     @foreach($extraField['options'] as $key => $description)<option value="{{ $key }}" @selected($extraField['value'] === $key)>{{ $description }}</option>@endforeach
                 </select>
             </div>

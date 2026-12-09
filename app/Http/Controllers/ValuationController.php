@@ -20,6 +20,7 @@ class ValuationController extends Controller
             'status' => ['nullable', 'in:finalizadas,pendientes,todas'],
             'q' => ['nullable', 'string', 'max:100'],
             'format' => ['nullable', 'in:xlsx,pdf'],
+            'contractor' => ['nullable', 'string', 'max:30'],
         ]);
         $user = $request->user();
         $canValueStock = $user->hasPermission('logistics.valuation');
@@ -33,13 +34,25 @@ class ValuationController extends Controller
         $dates = DateRange::fromRequest($request);
         $status = $data['status'] ?? 'finalizadas';
         $search = $data['q'] ?? '';
+        $contractor = $data['contractor'] ?? '';
+        if ($contractor !== '' && $contractor !== 'kolpa') {
+            abort_unless(ctype_digit($contractor), 422);
+            abort_unless(DB::table('contractors')->where('id', $contractor)->where('company_id', $site?->company_id)->exists(), 422);
+        }
+        $contractorOptions = $site ? DB::table('contractors')->where('company_id', $site->company_id)->orderBy('name')->pluck('name', 'id') : collect();
         $summary = null;
         $query = null;
         $medicationTotals = null;
+        $contractorTotals = null;
         if ($site && $tab === 'medicamentos') {
             $query = $this->deliveryMovements($site->id)
                 ->join('prescription_items as i', fn ($join) => $join
                     ->on('i.prescription_id', '=', 'r.id')->on('i.medication_id', '=', 'm.medication_id'));
+            if ($contractor === 'kolpa') {
+                $query->where('delivered_order.affiliation', 'kolpa');
+            } elseif ($contractor !== '') {
+                $query->where('delivered_order.contractor_id', (int) $contractor);
+            }
             if ($search !== '') {
                 $query->where(fn ($match) => $match->where('i.description', 'like', '%'.$search.'%')
                     ->orWhere('i.code', 'like', '%'.$search.'%'));
@@ -50,6 +63,12 @@ class ValuationController extends Controller
                 SUM(CASE WHEN m.type = \'entrada\' THEN m.quantity ELSE 0 END) AS returned,
                 SUM(('.self::NET_UNITS.') * m.delivery_unit_cost) AS total,
                 COUNT(CASE WHEN m.delivery_unit_cost IS NULL THEN 1 END) AS missing')->first();
+            $contractorTotals = (clone $query)->leftJoin('contractors as contractor_summary', 'contractor_summary.id', '=', 'delivered_order.contractor_id')
+                ->groupBy('delivered_order.affiliation', 'delivered_order.contractor_id', 'contractor_summary.name')
+                ->selectRaw("delivered_order.affiliation, contractor_summary.name AS contractor,
+                    SUM(".self::NET_UNITS.") AS units, SUM((".self::NET_UNITS.") * m.delivery_unit_cost) AS total,
+                    COUNT(CASE WHEN m.delivery_unit_cost IS NULL THEN 1 END) AS missing")
+                ->orderByDesc('total')->get();
             if ($format) {
                 $grouped = (clone $query)->groupBy('m.medication_id')
                     ->selectRaw('MAX(i.description) AS description, MAX(i.presentation) AS presentation,
@@ -61,7 +80,9 @@ class ValuationController extends Controller
                     ->get(['g.description', 'g.presentation', 'first_price.delivery_unit_cost as initial_cost', 'g.units', 'g.total']);
             }
             $query->select('m.id', 'm.prescription_id', 'm.created_at', 'm.type', 'm.quantity', 'm.delivery_unit_cost',
-                'i.code', 'i.description', 'i.presentation')
+                'i.code', 'i.description', 'i.presentation', 'delivered_order.affiliation')
+                ->leftJoin('contractors as delivery_contractor', 'delivery_contractor.id', '=', 'delivered_order.contractor_id')
+                ->addSelect('delivery_contractor.name as contractor')
                 ->selectRaw('('.self::NET_UNITS.') * m.delivery_unit_cost AS delivery_value')
                 ->orderByDesc('m.created_at')->orderByDesc('m.id');
         } elseif ($site) {
@@ -101,11 +122,12 @@ class ValuationController extends Controller
         }
 
         if ($format) {
-            return (new ValuationReport)->download($format, $site, $tab, $status, $dates, $search, $summary, $query->cursor(), $medicationTotals);
+            return (new ValuationReport)->download($format, $site, $tab, $status, $dates, $search, $summary, $query->cursor(), $medicationTotals, $contractorTotals);
         }
         $rows = $query?->paginate(20)->withQueryString();
 
-        return view('valuation.index', compact('site', 'tab', 'dates', 'status', 'search', 'rows', 'summary', 'canValueStock', 'canViewAttentions'));
+        return view('valuation.index', compact('site', 'tab', 'dates', 'status', 'search', 'rows', 'summary', 'canValueStock',
+            'canViewAttentions', 'contractor', 'contractorOptions', 'contractorTotals'));
     }
 
     private function deliveryMovements(int $site): Builder

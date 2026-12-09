@@ -30,6 +30,10 @@
             'statusField' => $tab === 'atenciones' ? [
                 'value' => $status, 'options' => ['finalizadas' => 'Finalizadas', 'pendientes' => 'Pendientes', 'todas' => 'Todas'],
             ] : null,
+            'extraFields' => $tab === 'medicamentos' ? [[
+                'id' => 'valuation-contractor', 'name' => 'contractor', 'label' => 'Contrata', 'value' => $contractor,
+                'options' => ['' => 'Todas las empresas', 'kolpa' => 'KOLPA'] + $contractorOptions->all(), 'searchable' => true,
+            ]] : [],
         ])
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-body py-3 d-flex flex-wrap align-items-center gap-3">
@@ -46,7 +50,7 @@
                 <div class="d-flex flex-wrap gap-2 ms-md-auto">
                     @foreach (['xlsx' => 'Excel', 'pdf' => 'PDF'] as $format => $label)
                         <a class="btn btn-sm btn-outline-primary"
-                            href="{{ route('valuation.index', ['tab' => $tab, 'status' => $status, 'q' => $search, 'format' => $format] + $dates->parameters()) }}">
+                            href="{{ route('valuation.index', ['tab' => $tab, 'status' => $status, 'q' => $search, 'contractor' => $contractor, 'format' => $format] + $dates->parameters()) }}">
                             Exportar {{ $label }}
                         </a>
                     @endforeach
@@ -57,6 +61,17 @@
             </div>
         </div>
         @if ($tab === 'medicamentos')
+            <section class="configuration-directory mb-3">
+                <div class="configuration-directory-header"><h2 class="h6 mb-0">Resumen por contrata</h2></div>
+                <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                    <thead class="table-light"><tr><th>Empresa</th><th>Unidades netas</th><th>Importe sin IGV</th><th>Observaciones</th></tr></thead>
+                    <tbody>@forelse($contractorTotals as $total)<tr>
+                        <th>{{ $total->affiliation === 'kolpa' ? 'KOLPA' : ($total->contractor ?? 'Contrata sin identificar') }}</th>
+                        <td>{{ number_format($total->units) }}</td><td>S/ {{ number_format($total->total ?? 0, 2) }}</td>
+                        <td>{{ $total->missing ? $total->missing.' movimientos sin costo' : 'Completo' }}</td>
+                    </tr>@empty<tr><td colspan="4" class="text-center text-body-secondary py-3">No existen movimientos para este filtro.</td></tr>@endforelse</tbody>
+                </table></div>
+            </section>
             @include('valuation.medications')
         @else
             @include('valuation.attentions')

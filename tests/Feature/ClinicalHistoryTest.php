@@ -296,7 +296,7 @@ class ClinicalHistoryTest extends TestCase
             try {
                 file_put_contents($file, $xlsx->streamedContent());
                 $report = (new Xlsx)->load($file);
-                $this->assertSame(['Detalle', 'Totales'], $report->getSheetNames());
+                $this->assertSame($reportTab === 'medicamentos' ? ['Detalle', 'Totales', 'Por contrata'] : ['Detalle', 'Totales'], $report->getSheetNames());
                 $this->assertSame($detailRows, $report->getSheet(0)->getHighestDataRow());
                 $totals = $report->getSheet(1);
                 if ($reportTab === 'medicamentos') {
@@ -305,6 +305,8 @@ class ClinicalHistoryTest extends TestCase
                     $this->assertSame(['Medicamento de prueba · Tableta', 2.75, 3, 8.25], $totals->rangeToArray('A2:D2', null, false, false)[0]);
                     $this->assertSame('TOTAL GENERAL', $totals->getCell('A3')->getValue());
                     $this->assertSame([3, 8.25], $totals->rangeToArray('C3:D3', null, false, false)[0]);
+                    $this->assertSame(['Contrata de prueba', 3, 8.25, 0],
+                        $report->getSheetByName('Por contrata')->rangeToArray('A2:D2', null, false, false)[0]);
                 } else {
                     $detail = $report->getSheet(0);
                     $this->assertSame(['Orden', 'Nombres', 'Apellidos', 'DNI / documento', 'Vínculo laboral', 'Subcontrata', 'Área', 'Cargo', 'Fecha', 'Estado'],
