@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\DriveSetting;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -14,13 +15,13 @@ class AuxiliaryExamStorage
     {
         $safeName = Str::ulid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $relative = 'auxiliary-exams/'.$patientFolder.'/'.$date.'/'.$category.'/'.$safeName;
-        if (config('auxiliary_exams.disk') !== 'google_drive') {
+        if (!$this->usesGoogleDrive()) {
             $stored = $file->storeAs(dirname($relative), basename($relative), 'local');
             if (!$stored) throw new RuntimeException('No se pudo almacenar el archivo auxiliar.');
             return ['disk' => 'local', 'path' => $stored, 'drive_id' => null];
         }
         $token = $this->token();
-        $parent = config('auxiliary_exams.google_root_folder_id');
+        $parent = $this->rootFolderId();
         if (!$parent) throw new RuntimeException('Falta GOOGLE_DRIVE_ROOT_FOLDER_ID.');
         foreach (['Pacientes', $patientFolder, $date, $category] as $folder) $parent = $this->folder($token, $parent, $folder);
         $created = Http::withToken($token)
@@ -40,9 +41,24 @@ class AuxiliaryExamStorage
         return $disk->get($record->storage_path);
     }
 
+    public function testConnection(): string
+    {
+        $folder = Http::withToken($this->token())->get('https://www.googleapis.com/drive/v3/files/'.$this->rootFolderId(), [
+            'fields' => 'id,name,mimeType,trashed',
+            'supportsAllDrives' => 'true',
+        ])->throw()->json();
+        if (($folder['mimeType'] ?? null) !== 'application/vnd.google-apps.folder' || ($folder['trashed'] ?? false)) {
+            throw new RuntimeException('El ID configurado no corresponde a una carpeta activa.');
+        }
+        return $folder['name'] ?? $folder['id'];
+    }
+
     private function token(): string
     {
-        $credentials = config('auxiliary_exams.google_credentials');
+        $setting = DriveSetting::query()->first();
+        $credentials = $setting?->credentials_path
+            ? Storage::disk('local')->get($setting->credentials_path)
+            : config('auxiliary_exams.google_credentials');
         if (!$credentials) throw new RuntimeException('Falta GOOGLE_DRIVE_CREDENTIALS.');
         $account = str_starts_with(trim($credentials), '{') ? json_decode($credentials, true, 512, JSON_THROW_ON_ERROR)
             : json_decode(file_get_contents($credentials), true, 512, JSON_THROW_ON_ERROR);
@@ -68,6 +84,19 @@ class AuxiliaryExamStorage
         return Http::withToken($token)->post('https://www.googleapis.com/drive/v3/files?fields=id', [
             'name' => $name, 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => [$parent],
         ])->throw()->json('id');
+    }
+
+    private function usesGoogleDrive(): bool
+    {
+        $setting = DriveSetting::query()->first();
+        return $setting ? $setting->enabled : config('auxiliary_exams.disk') === 'google_drive';
+    }
+
+    private function rootFolderId(): string
+    {
+        $folder = DriveSetting::query()->value('root_folder_id') ?: config('auxiliary_exams.google_root_folder_id');
+        if (!$folder) throw new RuntimeException('Falta configurar la carpeta principal de Google Drive.');
+        return $folder;
     }
 
     private function base64Url(string $value): string { return rtrim(strtr(base64_encode($value), '+/', '-_'), '='); }

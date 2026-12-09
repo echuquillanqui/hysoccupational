@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Company;
+use App\Models\DriveSetting;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\AuxiliaryExamStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -69,5 +71,37 @@ class CompanyConfigurationTest extends TestCase
         $this->actingAs(User::factory()->create(['role_id' => $role->id]));
         $this->get(route('configuration.index'))->assertOk()->assertDontSee('Registrar empresa');
         $this->post(route('configuration.companies.store'))->assertForbidden();
+    }
+
+    public function test_admin_configures_and_tests_google_drive_from_the_interface(): void
+    {
+        $disk = Storage::fake('local');
+        $this->actingAs(User::factory()->create(['is_system_admin' => true]));
+        $privateKey = "-----BEGIN PRIVATE KEY-----\ncredencial-de-prueba\n-----END PRIVATE KEY-----\n";
+        $credentials = json_encode([
+            'type' => 'service_account',
+            'client_email' => 'examenes@proyecto.iam.gserviceaccount.com',
+            'private_key' => $privateKey,
+            'token_uri' => 'https://oauth2.googleapis.com/token',
+        ], JSON_THROW_ON_ERROR);
+
+        $this->put(route('configuration.google-drive.update'), [
+            'enabled' => '1',
+            'root_folder_id' => 'CarpetaRaiz_123',
+            'credentials' => UploadedFile::fake()->createWithContent('service-account.json', $credentials),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $setting = DriveSetting::query()->sole();
+        $this->assertTrue($setting->enabled);
+        $this->assertSame('examenes@proyecto.iam.gserviceaccount.com', $setting->service_account_email);
+        $disk->assertExists($setting->credentials_path);
+        $this->get(route('configuration.google-drive.edit'))->assertOk()
+            ->assertSee('CarpetaRaiz_123')->assertSee($setting->service_account_email)->assertDontSee($privateKey);
+
+        $storage = \Mockery::mock(AuxiliaryExamStorage::class);
+        $storage->shouldReceive('testConnection')->once()->andReturn('Exámenes auxiliares');
+        $this->app->instance(AuxiliaryExamStorage::class, $storage);
+        $this->post(route('configuration.google-drive.test'))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertTrue($setting->fresh()->last_test_succeeded);
     }
 }

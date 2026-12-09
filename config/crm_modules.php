@@ -19,6 +19,7 @@ return [
             ['audit.index', 'system-support.manage', 'Auditoría'],
             ['configuration.index', 'configuration.view', 'Configuración'],
             ['configuration.cie10.index', 'configuration.view', 'Catálogo CIE-10'],
+            ['configuration.google-drive.edit', 'configuration.view', 'Google Drive'],
             ['contractors.index', 'contractors.view', 'Contratistas'],
         ],
         'planned' => ['Configuración de documentos', 'Otros catálogos generales'],

@@ -8,6 +8,7 @@ use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\Cie10ConfigurationController;
 use App\Http\Controllers\ClinicalHistoryController;
 use App\Http\Controllers\CompanyConfigurationController;
+use App\Http\Controllers\GoogleDriveConfigurationController;
 use App\Http\Controllers\ContractorController;
 use App\Http\Controllers\EquipmentSupportController;
 use App\Http\Controllers\HomeController;
@@ -228,6 +229,7 @@ Route::middleware('auth')->prefix('administracion')->group(function () {
     Route::prefix('configuracion')->middleware(RequirePermission::class.':configuration.view')->group(function () {
         Route::get('/', [CompanyConfigurationController::class, 'index'])->name('configuration.index');
         Route::get('cie10', [Cie10ConfigurationController::class, 'index'])->name('configuration.cie10.index');
+        Route::get('google-drive', [GoogleDriveConfigurationController::class, 'edit'])->name('configuration.google-drive.edit');
         Route::get('empresas/{company}/logo', [CompanyConfigurationController::class, 'logo'])->name('configuration.companies.logo');
         Route::middleware(RequirePermission::class.':configuration.create')->group(function () {
             Route::post('empresas', [CompanyConfigurationController::class, 'storeCompany'])->name('configuration.companies.store');
@@ -235,6 +237,8 @@ Route::middleware('auth')->prefix('administracion')->group(function () {
             Route::post('empresas/{company}/sedes', [CompanyConfigurationController::class, 'storeSite'])->name('configuration.sites.store');
         });
         Route::middleware(RequirePermission::class.':configuration.edit')->group(function () {
+            Route::put('google-drive', [GoogleDriveConfigurationController::class, 'update'])->name('configuration.google-drive.update');
+            Route::post('google-drive/probar', [GoogleDriveConfigurationController::class, 'test'])->name('configuration.google-drive.test');
             Route::put('empresas/{company}', [CompanyConfigurationController::class, 'storeCompany'])->name('configuration.companies.update');
             Route::put('cie10/{cie10}', [Cie10ConfigurationController::class, 'store'])->name('configuration.cie10.update');
             Route::put('empresas/{company}/sedes/{site}', [CompanyConfigurationController::class, 'storeSite'])->name('configuration.sites.update');
