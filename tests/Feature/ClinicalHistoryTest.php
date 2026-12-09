@@ -151,6 +151,34 @@ class ClinicalHistoryTest extends TestCase
             'attention_order_id' => $order, 'diagnosis' => null, 'diet_type' => null,
         ]);
         $this->get(route('clinical-history.diet.pdf', $order))->assertOk();
+        $referralTab = route('clinical-history.index', ['order' => $order, 'tab' => 'referencia']);
+        $referralSave = route('clinical-history.referral.save', $order);
+        $this->get($referralTab)->assertOk()->assertSee('Nueva hoja de referencia')
+            ->assertSee('A00.0 · Descripción clínica editable')->assertSee('120/80');
+        $referralData = [
+            'referred_on' => today('America/Lima')->toDateString(), 'destination' => 'Hospital de referencia',
+            'specialty' => 'Medicina interna', 'anamnesis' => 'Paciente con cuadro clínico persistente.',
+            'medical_background' => 'Antecedente consignado.', 'blood_pressure' => '120/80',
+            'heart_rate' => 79, 'respiratory_rate' => 18, 'temperature' => '36.5', 'oxygen_saturation' => 97,
+            'physical_exam' => 'Paciente hemodinámicamente estable.', 'diagnoses' => 'A00.0 · Diagnóstico de prueba',
+            'treatment' => 'Tratamiento inicial.', 'requested_service' => 'Evaluación por especialista.',
+            'receiving_doctor' => 'Médico receptor',
+        ];
+        $this->put($referralSave, array_replace($referralData, ['diagnoses' => '']))->assertSessionHasErrors('diagnoses');
+        $this->put($referralSave, $referralData)->assertRedirect($referralTab)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('clinical_referrals', [
+            'attention_order_id' => $order, 'destination' => 'Hospital de referencia',
+            'requested_service' => 'Evaluación por especialista.', 'medical_stamp_path' => $stampPath,
+        ]);
+        $this->get($referralTab)->assertOk()->assertSee('Vista previa')->assertSee('Hoja de referencia REF-000001')
+            ->assertSee('data-bs-target="#clinical-pdf-preview"', false);
+        $referralPdf = $this->get(route('clinical-history.referral.pdf', $order))
+            ->assertOk()->assertDownload('referencia-REF-000001.pdf');
+        $this->assertStringStartsWith('%PDF-', $referralPdf->getContent());
+        $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $referralPdf->getContent()));
+        $referralPreview = $this->get(route('clinical-history.referral.pdf', ['order' => $order, 'preview' => 1]))->assertOk();
+        $this->assertStringStartsWith('inline;', $referralPreview->headers->get('Content-Disposition'));
+
         $tab = route('clinical-history.index', ['order' => $order, 'tab' => 'receta']);
         $store = route('clinical-history.prescriptions.store', $order);
         $medication = DB::table('medications')->insertGetId([

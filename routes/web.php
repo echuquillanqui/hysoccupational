@@ -67,6 +67,9 @@ Route::middleware(['auth', RequirePermission::class.':clinical-history.view'])
         Route::put('dieta', [ClinicalHistoryController::class, 'saveDiet'])
             ->middleware(RequirePermission::class.':clinical-history.edit')->name('diet.save');
         Route::get('dieta/pdf', [ClinicalHistoryController::class, 'dietPdf'])->name('diet.pdf');
+        Route::put('referencia', [ClinicalHistoryController::class, 'saveReferral'])
+            ->middleware(RequirePermission::class.':clinical-history.edit')->name('referral.save');
+        Route::get('referencia/pdf', [ClinicalHistoryController::class, 'referralPdf'])->name('referral.pdf');
         Route::post('examenes-auxiliares', [ClinicalHistoryController::class, 'uploadAuxiliaryExams'])
             ->middleware(RequirePermission::class.':clinical-history.edit')->name('auxiliary-exams.store');
         Route::get('examenes-auxiliares/{file}/ver', [ClinicalHistoryController::class, 'previewAuxiliaryExam'])

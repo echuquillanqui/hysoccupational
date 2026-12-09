@@ -22,9 +22,7 @@
     @elseif (request()->query('tab') === 'dieta')
         @include('clinical-history.diet')
     @elseif (request()->query('tab') === 'referencia')
-        <section class="card border-0 shadow-sm">
-            <div class="card-body"><p class="mb-0 text-body-secondary">El registro de este documento se habilitará en una próxima etapa.</p></div>
-        </section>
+        @include('clinical-history.referral')
     @else
     @if ($order->completed_at)
         <p class="alert alert-success">Atención finalizada.</p>

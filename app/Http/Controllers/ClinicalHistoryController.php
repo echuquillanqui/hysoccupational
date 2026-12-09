@@ -157,6 +157,16 @@ class ClinicalHistoryController extends Controller
                 ->flatMap(fn (ClinicalEntry $entry) => $this->entryDiagnoses($entry))->filter()->unique()->values() : collect();
             return view('clinical-history.index', ['order' => $record] + compact('diet', 'canEditDiet', 'historyDiagnoses'));
         }
+        if ($request->query('tab') === 'referencia') {
+            $referral = DB::table('clinical_referrals')->where('attention_order_id', $order)->first();
+            $canEditReferral = !$record->completed_at && $request->user()->hasPermission('clinical-history.edit')
+                && (!$referral || (int) $referral->user_id === (int) $request->user()->id);
+            $latest = $this->entries($order)->where('is_draft', false)->with('diagnoses.code')
+                ->latest('occurred_at')->latest('id')->first();
+            $referralDefaults = $this->referralDefaults($latest);
+
+            return view('clinical-history.index', ['order' => $record] + compact('referral', 'canEditReferral', 'referralDefaults'));
+        }
         if ($request->query('tab') === 'historial') {
             $site = WorkSite::current($request);
             $visits = DB::table('attention_orders as o')->join('sites as visit_site', 'visit_site.id', '=', 'o.site_id')
@@ -412,6 +422,70 @@ class ClinicalHistoryController extends Controller
         return $response->header('Cache-Control', 'private, no-store')->header('X-Frame-Options', 'SAMEORIGIN');
     }
 
+    public function saveReferral(Request $request, int $order)
+    {
+        $this->order($request, $order);
+        $data = $request->validate([
+            'referred_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.WorkSite::date()],
+            'destination' => ['nullable', 'string', 'max:180'],
+            'specialty' => ['nullable', 'string', 'max:180'],
+            'anamnesis' => ['required', 'string', 'max:5000'],
+            'medical_background' => ['nullable', 'string', 'max:5000'],
+            'blood_pressure' => ['nullable', 'string', 'max:20', 'regex:/^[0-9]{1,3}\s*\/\s*[0-9]{1,3}$/'],
+            'heart_rate' => ['nullable', 'integer', 'between:1,300'],
+            'respiratory_rate' => ['nullable', 'integer', 'between:1,100'],
+            'temperature' => ['nullable', 'numeric', 'between:25,45'],
+            'oxygen_saturation' => ['nullable', 'integer', 'between:1,100'],
+            'physical_exam' => ['nullable', 'string', 'max:5000'],
+            'diagnoses' => ['required', 'string', 'max:5000'],
+            'treatment' => ['nullable', 'string', 'max:5000'],
+            'requested_service' => ['required', 'string', 'max:5000'],
+            'receiving_doctor' => ['nullable', 'string', 'max:180'],
+        ], [], [
+            'referred_on' => 'fecha', 'medical_background' => 'antecedentes', 'blood_pressure' => 'presión arterial',
+            'heart_rate' => 'frecuencia cardiaca', 'respiratory_rate' => 'frecuencia respiratoria',
+            'oxygen_saturation' => 'saturación de oxígeno', 'physical_exam' => 'examen físico',
+            'requested_service' => 'servicio solicitado', 'receiving_doctor' => 'médico que recepciona',
+        ]);
+        $user = $request->user();
+        DB::transaction(function () use ($request, $order, $data, $user) {
+            $record = $this->order($request, $order, lock: true);
+            abort_if($record->completed_at, 409, 'La atención está finalizada.');
+            $query = DB::table('clinical_referrals')->where('attention_order_id', $order);
+            $referral = $query->first();
+            $creation = [];
+            if ($referral) {
+                abort_unless((int) $referral->user_id === (int) $user->id, 403);
+            } else {
+                $creation = ['user_id' => $user->id, 'medical_stamp_path' => $user->medical_stamp_path, 'created_at' => now()];
+            }
+            $query->updateOrInsert(['attention_order_id' => $order], $data + $creation + ['updated_at' => now()]);
+        }, 3);
+
+        return redirect()->route('clinical-history.index', ['order' => $order, 'tab' => 'referencia'])
+            ->with('status', 'Hoja de referencia guardada.');
+    }
+
+    public function referralPdf(Request $request, int $order)
+    {
+        $record = $this->order($request, $order);
+        $referral = DB::table('clinical_referrals as r')->join('users as u', 'u.id', '=', 'r.user_id')
+            ->where('r.attention_order_id', $order)->first(['r.*', 'u.name as referrer']);
+        abort_unless($referral, 404);
+        $site = WorkSite::current($request);
+        $patient = Patient::findOrFail($record->patient_id);
+        $issued = Carbon::parse($referral->referred_on, 'America/Lima');
+        $age = (int) $patient->birth_date->diffInYears($issued->toDateString());
+        $logo = PrivateImage::dataUri($site->company->logo_path);
+        $stamp = PrivateImage::dataUri($referral->medical_stamp_path);
+        $pdf = Pdf::loadView('clinical-history.referral-pdf', ['order' => $record] +
+            compact('referral', 'site', 'patient', 'issued', 'age', 'logo', 'stamp'))->setPaper('a4');
+        $filename = sprintf('referencia-REF-%06d.pdf', $referral->id);
+        $response = $request->boolean('preview') ? $pdf->stream($filename) : $pdf->download($filename);
+
+        return $response->header('Cache-Control', 'private, no-store')->header('X-Frame-Options', 'SAMEORIGIN');
+    }
+
     public function medicalLeavePdf(Request $request, int $order)
     {
         $record = $this->order($request, $order);
@@ -633,6 +707,36 @@ class ClinicalHistoryController extends Controller
         return $entry->diagnoses->isEmpty() ? collect([$entry->diagnosis])->filter()
             : $entry->diagnoses->map(fn ($item) =>
                 $item->code->code.' · '.($item->clinical_description ?? $item->code->description));
+    }
+
+    private function referralDefaults(?ClinicalEntry $entry): array
+    {
+        if (!$entry) {
+            return [];
+        }
+        $anamnesis = collect([
+            $entry->illness_duration ? 'TE: '.$entry->illness_duration : null,
+            $entry->onset ? 'FI: '.$entry->onset : null,
+            $entry->symptoms,
+        ])->filter()->implode("\n");
+        $background = collect([
+            $entry->medical_history,
+            $entry->allergies ? 'Alergias: '.$entry->allergies : null,
+        ])->filter()->implode("\n");
+
+        return [
+            'anamnesis' => $anamnesis,
+            'medical_background' => $background,
+            'blood_pressure' => $entry->systolic !== null || $entry->diastolic !== null
+                ? ($entry->systolic ?? '').'/'.($entry->diastolic ?? '') : null,
+            'heart_rate' => $entry->heart_rate,
+            'respiratory_rate' => $entry->respiratory_rate,
+            'temperature' => $entry->temperature,
+            'oxygen_saturation' => $entry->oxygen_saturation,
+            'physical_exam' => $entry->physical_exam,
+            'diagnoses' => $this->entryDiagnoses($entry)->implode("\n"),
+            'treatment' => $entry->diagnoses->pluck('treatment')->filter()->implode("\n") ?: $entry->treatment,
+        ];
     }
 
     private function renderTwoCopyPdf(string $view, array $data): \Barryvdh\DomPDF\PDF
