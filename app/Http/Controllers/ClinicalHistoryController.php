@@ -222,7 +222,7 @@ class ClinicalHistoryController extends Controller
         $document = DB::table('auxiliary_exam_files')->where('id', $file)->where('patient_id', $record->patient_id)->first();
         abort_unless($document, 404);
         return response($storage->content($document), 200, [
-            'Content-Type' => $document->mime_type, 'Content-Disposition' => 'inline; filename="'.addslashes($document->original_name).'"',
+            'Content-Type' => $document->mime_type, 'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.addslashes($document->original_name).'"',
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);
     }

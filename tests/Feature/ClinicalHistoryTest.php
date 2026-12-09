@@ -279,9 +279,14 @@ class ClinicalHistoryTest extends TestCase
         $this->assertStringContainsString('/Laboratorio/', $auxiliary->storage_path);
         Storage::disk('local')->assertExists($auxiliary->storage_path);
         $this->get(route('clinical-history.auxiliary-exams.preview', [$order, $auxiliary->id]))
-            ->assertOk()->assertHeader('Content-Type', 'image/png');
+            ->assertOk()->assertHeader('Content-Type', 'image/png')->assertHeader('Content-Disposition', 'inline; filename="resultado.png"');
+        $this->get(route('clinical-history.auxiliary-exams.preview', [$order, $auxiliary->id, 'download' => 1]))
+            ->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="resultado.png"');
+        $this->get(route('clinical-history.index', ['order' => $order, 'tab' => 'auxiliares']))
+            ->assertOk()->assertSee('data-bs-target="#clinical-pdf-preview"', false)->assertSee('modal-xl modal-dialog-centered', false);
         $this->get(route('clinical-history.auxiliary-search', ['q' => 'Hemograma']))
-            ->assertOk()->assertSee('Prueba, Paciente')->assertSee('resultado.png')->assertSee('fa-eye', false);
+            ->assertOk()->assertSee('Prueba, Paciente')->assertSee('resultado.png')->assertSee('fa-eye', false)
+            ->assertSee('data-pdf-preview', false)->assertSee('Vista previa');
         $drive = \Mockery::mock(AuxiliaryExamStorage::class);
         $drive->shouldReceive('isGoogleDrive')->once()->andReturnTrue();
         $drive->shouldReceive('testConnection')->once()->andThrow(new RuntimeException('403 storageQuotaExceeded'));
