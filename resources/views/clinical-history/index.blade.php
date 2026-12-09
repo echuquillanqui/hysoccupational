@@ -13,6 +13,8 @@
     @include('clinical-history.tabs')
     @if (request()->query('tab') === 'historial')
         @include('clinical-history.past-visits')
+    @elseif (request()->query('tab') === 'auxiliares')
+        @include('clinical-history.auxiliary-exams')
     @elseif (request()->query('tab') === 'receta')
         @include('clinical-history.prescriptions')
     @elseif (request()->query('tab') === 'descanso')

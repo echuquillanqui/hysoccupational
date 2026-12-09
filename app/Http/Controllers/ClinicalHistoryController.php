@@ -9,10 +9,12 @@ use App\Support\WorkSite;
 use App\Support\DateRange;
 use App\Support\PrivateImage;
 use App\Support\PrescriptionDispensing;
+use App\Support\AuxiliaryExamStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -91,9 +93,38 @@ class ClinicalHistoryController extends Controller
         return view('clinical-history.queue', compact('site', 'status', 'search', 'orders', 'dates'));
     }
 
+    public function auxiliarySearch(Request $request)
+    {
+        $site = WorkSite::current($request);
+        abort_unless($site, 403);
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'category' => ['nullable', Rule::in(['laboratory', 'radiology'])]]);
+        $search = trim($filters['q'] ?? '');
+        $category = $filters['category'] ?? '';
+        $query = DB::table('auxiliary_exam_files as f')->join('patients as p', 'p.id', '=', 'f.patient_id')
+            ->join('attention_orders as o', 'o.id', '=', 'f.attention_order_id')->join('users as u', 'u.id', '=', 'f.uploaded_by')
+            ->where('p.company_id', $site->company_id);
+        if ($search !== '') foreach (preg_split('/\s+/', $search) as $term) {
+            $pattern = '%'.$term.'%';
+            $query->where(fn ($match) => $match->where('p.document_number', 'like', $pattern)->orWhere('p.first_names', 'like', $pattern)
+                ->orWhere('p.last_names', 'like', $pattern)->orWhere('f.title', 'like', $pattern)->orWhere('f.original_name', 'like', $pattern));
+        }
+        if ($category !== '') $query->where('f.category', $category);
+        $files = $query->orderByDesc('f.exam_date')->orderByDesc('f.id')->select('f.*', 'p.first_names', 'p.last_names', 'p.document_number', 'u.name as uploader')->paginate(20)->withQueryString();
+        return view('clinical-history.auxiliary-search', compact('files', 'search', 'category'));
+    }
+
     public function index(Request $request, int $order)
     {
         $record = $this->order($request, $order);
+        if ($request->query('tab') === 'auxiliares') {
+            $filters = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'category' => ['nullable', Rule::in(['laboratory', 'radiology'])]]);
+            $query = DB::table('auxiliary_exam_files as f')->join('users as u', 'u.id', '=', 'f.uploaded_by')
+                ->where('f.patient_id', $record->patient_id);
+            if ($search = trim($filters['q'] ?? '')) $query->where(fn ($match) => $match->where('f.title', 'like', '%'.$search.'%')->orWhere('f.original_name', 'like', '%'.$search.'%'));
+            if ($category = $filters['category'] ?? '') $query->where('f.category', $category);
+            $auxiliaryFiles = $query->orderByDesc('f.exam_date')->orderByDesc('f.id')->select('f.*', 'u.name as uploader')->paginate(20)->withQueryString();
+            return view('clinical-history.index', ['order' => $record] + compact('auxiliaryFiles', 'search', 'category'));
+        }
         if ($request->query('tab') === 'receta') {
             $prescriptions = DB::table('prescriptions')->where('attention_order_id', $order)->latest('id')->get();
             $canPrescribe = !$record->completed_at && $request->user()->hasPermission('clinical-history.edit');
@@ -127,7 +158,8 @@ class ClinicalHistoryController extends Controller
         }
         if ($request->query('tab') === 'historial') {
             $site = WorkSite::current($request);
-            $visits = DB::table('attention_orders as o')->where('o.site_id', $site->id)
+            $visits = DB::table('attention_orders as o')->join('sites as visit_site', 'visit_site.id', '=', 'o.site_id')
+                ->where('visit_site.company_id', $site->company_id)
                 ->where('o.patient_id', $record->patient_id)->whereNull('o.deleted_at')
                 ->whereExists(ClinicalEntry::whereColumn('attention_order_id', 'o.id')->where('is_draft', false)->select('id'))
                 ->orderByDesc('o.created_at')->orderByDesc('o.id')->limit(10)
@@ -140,6 +172,42 @@ class ClinicalHistoryController extends Controller
 
         return view('clinical-history.index', ['order' => $record, 'entries' => $entries,
             'hasEntries' => $this->entries($order)->where('is_draft', false)->exists()]);
+    }
+
+    public function uploadAuxiliaryExams(Request $request, int $order, AuxiliaryExamStorage $storage)
+    {
+        $record = $this->order($request, $order);
+        $data = $request->validate([
+            'category' => ['required', Rule::in(['laboratory', 'radiology'])],
+            'exam_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.today('America/Lima')->toDateString()],
+            'title' => ['required', 'string', 'max:180'],
+            'files' => ['required', 'array', 'min:1', 'max:20'],
+            'files.*' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:20480'],
+        ], ['files.*.mimes' => 'Solo se permiten archivos PDF o imágenes JPG, PNG y WEBP.']);
+        $patient = Patient::findOrFail($record->patient_id);
+        $patientFolder = Str::slug($patient->document_number.'-'.$patient->last_names.'-'.$patient->first_names);
+        foreach ($data['files'] as $file) {
+            $stored = $storage->store($file, $patientFolder, $data['exam_date'], $data['category'] === 'laboratory' ? 'Laboratorio' : 'Radiologia');
+            DB::table('auxiliary_exam_files')->insert([
+                'patient_id' => $patient->id, 'attention_order_id' => $order, 'uploaded_by' => $request->user()->id,
+                'category' => $data['category'], 'exam_date' => $data['exam_date'], 'title' => $data['title'],
+                'original_name' => $file->getClientOriginalName(), 'mime_type' => $file->getMimeType(), 'size' => $file->getSize(),
+                'storage_disk' => $stored['disk'], 'storage_path' => $stored['path'], 'drive_file_id' => $stored['drive_id'],
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        return redirect()->route('clinical-history.index', ['order' => $order, 'tab' => 'auxiliares'])->with('status', count($data['files']).' resultado(s) auxiliar(es) subido(s).');
+    }
+
+    public function previewAuxiliaryExam(Request $request, int $order, int $file, AuxiliaryExamStorage $storage)
+    {
+        $record = $this->order($request, $order);
+        $document = DB::table('auxiliary_exam_files')->where('id', $file)->where('patient_id', $record->patient_id)->first();
+        abort_unless($document, 404);
+        return response($storage->content($document), 200, [
+            'Content-Type' => $document->mime_type, 'Content-Disposition' => 'inline; filename="'.addslashes($document->original_name).'"',
+            'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function savePrescription(Request $request, int $order)

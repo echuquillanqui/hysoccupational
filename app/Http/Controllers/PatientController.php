@@ -30,7 +30,8 @@ class PatientController extends Controller
         $siteId = $filters['site'] ?? null;
         abort_if($siteId && !$sites->contains('id', $siteId), 403);
         $status = $filters['status'] ?? 'active';
-        $query = Patient::with('site.company')->whereIn('site_id', $siteId ? [$siteId] : $sites->modelKeys());
+        $companyIds = $sites->pluck('company_id')->unique();
+        $query = Patient::with('site.company')->whereIn('company_id', $companyIds);
         if ($status !== 'all') {
             $query->where('active', $status === 'active');
         }
@@ -80,7 +81,7 @@ class PatientController extends Controller
     public function export(Request $request)
     {
         $site = WorkSite::current($request); abort_unless($site, 403);
-        $rows = Patient::where('site_id', $site->id)->orderBy('id')->get()->map(fn ($p) => [
+        $rows = Patient::where('company_id', $site->company_id)->orderBy('id')->get()->map(fn ($p) => [
             $p->document_type,$p->document_number,$p->first_names,$p->last_names,$p->birth_date?->format('Y-m-d'),$p->sex,$p->phone,$p->email,$p->address,$p->patient_type,$p->contractor,$p->work_area,$p->job_title,$p->employee_code,$p->allergy_status,$p->allergies,$p->medical_history,$p->active ? '1' : '0'
         ]);
         return $this->patientExcel($rows, 'pacientes-'.$site->id.'.xlsx');
@@ -236,6 +237,7 @@ class PatientController extends Controller
 
     private function authorizePatient(Request $request, Patient $patient): void
     {
-        abort_unless($this->sites($request)->whereKey($patient->site_id)->exists(), 404);
+        $site = WorkSite::current($request);
+        abort_unless($site && (int) $site->company_id === (int) $patient->company_id, 404);
     }
 }

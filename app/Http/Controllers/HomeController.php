@@ -116,7 +116,7 @@ class HomeController extends Controller
         $pendingOrders = $orderTotal - $completedOrders;
         $cancelledOrders = (clone $orders)->whereNotNull('o.deleted_at')->count();
 
-        $patients = DB::table('patients')->when($siteId, fn ($query) => $query->where('site_id', $siteId));
+        $patients = DB::table('patients')->when($siteId, fn ($query) => $query->where('company_id', DB::table('sites')->where('id', $siteId)->value('company_id')));
         $dates->apply($patients, 'created_at');
 
         $clinical = DB::table('clinical_entries as e')->join('attention_orders as o', 'o.id', '=', 'e.attention_order_id')

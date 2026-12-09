@@ -48,6 +48,8 @@ Route::get('atenciones/medicina/cie10', [ClinicalHistoryController::class, 'sear
 Route::get('atenciones/medicina/medicamentos', [ClinicalHistoryController::class, 'searchMedications'])
     ->middleware(['auth', RequirePermission::class.':clinical-history.view', RequirePermission::class.':clinical-history.edit'])
     ->name('clinical-history.medications');
+Route::get('atenciones/medicina/examenes-auxiliares', [ClinicalHistoryController::class, 'auxiliarySearch'])
+    ->middleware(['auth', RequirePermission::class.':clinical-history.view'])->name('clinical-history.auxiliary-search');
 
 Route::middleware(['auth', RequirePermission::class.':clinical-history.view'])
     ->prefix('atenciones/ordenes/{order}/historia')->where(['order' => '[0-9]+', 'entry' => '[0-9]+'])
@@ -64,6 +66,10 @@ Route::middleware(['auth', RequirePermission::class.':clinical-history.view'])
         Route::put('dieta', [ClinicalHistoryController::class, 'saveDiet'])
             ->middleware(RequirePermission::class.':clinical-history.edit')->name('diet.save');
         Route::get('dieta/pdf', [ClinicalHistoryController::class, 'dietPdf'])->name('diet.pdf');
+        Route::post('examenes-auxiliares', [ClinicalHistoryController::class, 'uploadAuxiliaryExams'])
+            ->middleware(RequirePermission::class.':clinical-history.edit')->name('auxiliary-exams.store');
+        Route::get('examenes-auxiliares/{file}/ver', [ClinicalHistoryController::class, 'previewAuxiliaryExam'])
+            ->whereNumber('file')->name('auxiliary-exams.preview');
         Route::post('finalizar', [ClinicalHistoryController::class, 'complete'])->middleware(RequirePermission::class.':clinical-history.status')->name('complete');
         Route::get('{entry}', [ClinicalHistoryController::class, 'show'])->name('show');
         Route::get('{entry}/editar', [ClinicalHistoryController::class, 'form'])->middleware(RequirePermission::class.':clinical-history.edit')->name('edit');

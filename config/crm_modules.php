@@ -40,6 +40,7 @@ return [
             ['patients.index', 'patients.view', 'Pacientes'],
             ['attention-orders.index', 'attention-orders.view', 'Órdenes de atención'],
             ['clinical-history.queue', 'clinical-history.view', 'Medicina'],
+            ['clinical-history.auxiliary-search', 'clinical-history.view', 'Ex. auxiliares'],
         ],
         'planned' => ['Atención e historia clínica', 'Descansos, referencias y solicitudes de dieta', 'Seguimiento clínico'],
     ],

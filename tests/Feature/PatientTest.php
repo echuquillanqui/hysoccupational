@@ -54,8 +54,8 @@ class PatientTest extends TestCase
         $role = Role::create(['name' => 'Admisión', 'permissions' => ['patients.view', 'patients.create']]);
         $user = User::factory()->create(['role_id' => $role->id]);
         $user->sites()->attach($site);
-        $this->actingAs($user)->get(route('patients.index'))->assertOk()->assertDontSee('12345678');
-        $this->get(route('patients.show', $patient))->assertNotFound();
+        $this->actingAs($user)->get(route('patients.index'))->assertOk()->assertSee('12345678');
+        $this->get(route('patients.show', $patient))->assertOk();
         $this->post(route('patients.store'), $this->patientData($other->id))->assertSessionHasErrors('site_id');
     }
 

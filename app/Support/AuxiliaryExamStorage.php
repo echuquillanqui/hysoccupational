@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+class AuxiliaryExamStorage
+{
+    public function store(UploadedFile $file, string $patientFolder, string $date, string $category): array
+    {
+        $safeName = Str::ulid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
+        $relative = 'auxiliary-exams/'.$patientFolder.'/'.$date.'/'.$category.'/'.$safeName;
+        if (config('auxiliary_exams.disk') !== 'google_drive') {
+            $stored = $file->storeAs(dirname($relative), basename($relative), 'local');
+            if (!$stored) throw new RuntimeException('No se pudo almacenar el archivo auxiliar.');
+            return ['disk' => 'local', 'path' => $stored, 'drive_id' => null];
+        }
+        $token = $this->token();
+        $parent = config('auxiliary_exams.google_root_folder_id');
+        if (!$parent) throw new RuntimeException('Falta GOOGLE_DRIVE_ROOT_FOLDER_ID.');
+        foreach (['Pacientes', $patientFolder, $date, $category] as $folder) $parent = $this->folder($token, $parent, $folder);
+        $created = Http::withToken($token)
+            ->attach('metadata', json_encode(['name' => $safeName, 'parents' => [$parent]], JSON_THROW_ON_ERROR), 'metadata.json', ['Content-Type' => 'application/json'])
+            ->attach('file', fopen($file->getRealPath(), 'rb'), $safeName, ['Content-Type' => $file->getMimeType()])
+            ->post('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id')->throw()->json();
+        return ['disk' => 'google_drive', 'path' => $relative, 'drive_id' => $created['id']];
+    }
+
+    public function content(object $record): string
+    {
+        if ($record->storage_disk === 'google_drive') {
+            return Http::withToken($this->token())->get('https://www.googleapis.com/drive/v3/files/'.$record->drive_file_id, ['alt' => 'media'])->throw()->body();
+        }
+        $disk = Storage::disk('local');
+        if (!$disk->exists($record->storage_path)) abort(404);
+        return $disk->get($record->storage_path);
+    }
+
+    private function token(): string
+    {
+        $credentials = config('auxiliary_exams.google_credentials');
+        if (!$credentials) throw new RuntimeException('Falta GOOGLE_DRIVE_CREDENTIALS.');
+        $account = str_starts_with(trim($credentials), '{') ? json_decode($credentials, true, 512, JSON_THROW_ON_ERROR)
+            : json_decode(file_get_contents($credentials), true, 512, JSON_THROW_ON_ERROR);
+        $now = time();
+        $header = $this->base64Url(json_encode(['alg' => 'RS256', 'typ' => 'JWT'], JSON_THROW_ON_ERROR));
+        $claims = $this->base64Url(json_encode(['iss' => $account['client_email'], 'scope' => 'https://www.googleapis.com/auth/drive',
+            'aud' => $account['token_uri'] ?? 'https://oauth2.googleapis.com/token', 'iat' => $now, 'exp' => $now + 3600], JSON_THROW_ON_ERROR));
+        $unsigned = $header.'.'.$claims;
+        if (!openssl_sign($unsigned, $signature, $account['private_key'], OPENSSL_ALGO_SHA256)) throw new RuntimeException('No se pudo firmar la credencial de Google Drive.');
+        return Http::asForm()->post($account['token_uri'] ?? 'https://oauth2.googleapis.com/token', [
+            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion' => $unsigned.'.'.$this->base64Url($signature),
+        ])->throw()->json('access_token');
+    }
+
+    private function folder(string $token, string $parent, string $name): string
+    {
+        $escaped = str_replace(["\\", "'"], ["\\\\", "\\'"], $name);
+        $found = Http::withToken($token)->get('https://www.googleapis.com/drive/v3/files', [
+            'q' => "name = '$escaped' and '$parent' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+            'fields' => 'files(id)', 'pageSize' => 1,
+        ])->throw()->json('files', []);
+        if ($found) return $found[0]['id'];
+        return Http::withToken($token)->post('https://www.googleapis.com/drive/v3/files?fields=id', [
+            'name' => $name, 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => [$parent],
+        ])->throw()->json('id');
+    }
+
+    private function base64Url(string $value): string { return rtrim(strtr(base64_encode($value), '+/', '-_'), '='); }
+}

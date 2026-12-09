@@ -108,7 +108,7 @@ class AttentionOrderController extends Controller
         abort_unless($site, 403);
         $values = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'patient' => ['nullable', 'integer']]);
         $search = trim($values['q'] ?? '');
-        $scope = Patient::where('site_id', $site->id)->where('active', true);
+        $scope = Patient::where('company_id', $site->company_id)->where('active', true);
         $patientId = session()->getOldInput('patient_id', $values['patient'] ?? null);
         $patient = is_scalar($patientId) ? (clone $scope)->find($patientId) : null;
         $matches = $search !== '' ? $this->matches($scope, $search)->get() : collect();
@@ -121,7 +121,7 @@ class AttentionOrderController extends Controller
         $site = WorkSite::current($request);
         abort_unless($site, 403);
         $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']]);
-        $patients = $this->matches(Patient::where('site_id', $site->id)->where('active', true), $data['q'])
+        $patients = $this->matches(Patient::where('company_id', $site->company_id)->where('active', true), $data['q'])
             ->get(['id', 'first_names', 'last_names', 'document_number'])
             ->map(fn (Patient $patient) => [
                 'id' => $patient->id,
@@ -170,7 +170,7 @@ class AttentionOrderController extends Controller
         abort_unless($site, 404);
         $record = $this->orders($site->id)->where('o.id', $order)->first();
         abort_unless($record, 404);
-        $patient = Patient::where('site_id', $site->id)->findOrFail($record->patient_id);
+        $patient = Patient::where('company_id', $site->company_id)->findOrFail($record->patient_id);
 
         return view('attention-orders.form', compact('site', 'patient', 'record') + LaborCatalog::names($site->company_id));
     }
@@ -185,7 +185,7 @@ class AttentionOrderController extends Controller
         $data = $request->validate([
             'site_id' => ['required', 'integer', Rule::in([$site->id])],
             'patient_id' => $order === null
-                ? ['required', 'integer', Rule::exists('patients', 'id')->where('site_id', $site->id)->where('active', true)]
+                ? ['required', 'integer', Rule::exists('patients', 'id')->where('company_id', $site->company_id)->where('active', true)]
                 : ['prohibited'],
             'attention_date' => ['prohibited'],
             'care_type' => ['required', Rule::in(array_keys(self::CARE_TYPES))],
@@ -204,7 +204,7 @@ class AttentionOrderController extends Controller
             if ($order !== null) {
                 abort_unless($this->editableOrder($site->id, $order)->lockForUpdate()->first(), 404);
             } else {
-                $patient = Patient::where('site_id', $site->id)->where('active', true)->lockForUpdate()->find($data['patient_id']);
+                $patient = Patient::where('company_id', $site->company_id)->where('active', true)->lockForUpdate()->find($data['patient_id']);
                 if (!$patient) {
                     throw ValidationException::withMessages(['patient_id' => 'El paciente ya no está disponible en esta sede.']);
                 }

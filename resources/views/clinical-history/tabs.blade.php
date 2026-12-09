@@ -1,5 +1,5 @@
 @php
-    $tabs = ['historia' => 'Historia', 'receta' => 'Receta', 'descanso' => 'Descanso médico', 'dieta' => 'Dieta', 'referencia' => 'Referencia', 'historial' => 'Historial'];
+    $tabs = ['historia' => 'Historia', 'receta' => 'Receta', 'auxiliares' => 'Ex. auxiliares', 'descanso' => 'Descanso médico', 'dieta' => 'Dieta', 'referencia' => 'Referencia', 'historial' => 'Historial'];
     $requestedTab = request()->query('tab');
     $activeTab = is_string($requestedTab) && array_key_exists($requestedTab, $tabs) ? $requestedTab : 'historia';
 @endphp

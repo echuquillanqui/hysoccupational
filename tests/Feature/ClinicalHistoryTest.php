@@ -265,6 +265,19 @@ class ClinicalHistoryTest extends TestCase
         $replacement = ClinicalEntry::sole();
         $this->assertTrue($replacement->is_draft);
         $this->put(route('clinical-history.update', [$order, $replacement]), $data)->assertRedirect()->assertSessionHasNoErrors();
+        $this->get(route('clinical-history.index', ['order' => $order, 'tab' => 'auxiliares']))
+            ->assertOk()->assertSee('Laboratorio y radiología')->assertSee('Agregar otro archivo');
+        $this->post(route('clinical-history.auxiliary-exams.store', $order), [
+            'category' => 'laboratory', 'exam_date' => today('America/Lima')->toDateString(), 'title' => 'Hemograma completo',
+            'files' => [UploadedFile::fake()->image('resultado.png'), UploadedFile::fake()->create('informe.pdf', 20, 'application/pdf')],
+        ])->assertRedirect(route('clinical-history.index', ['order' => $order, 'tab' => 'auxiliares']))->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('auxiliary_exam_files', 2);
+        $auxiliary = DB::table('auxiliary_exam_files')->where('mime_type', 'image/png')->first();
+        Storage::disk('local')->assertExists($auxiliary->storage_path);
+        $this->get(route('clinical-history.auxiliary-exams.preview', [$order, $auxiliary->id]))
+            ->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get(route('clinical-history.auxiliary-search', ['q' => 'Hemograma']))
+            ->assertOk()->assertSee('Prueba, Paciente')->assertSee('resultado.png')->assertSee('fa-eye', false);
         $this->post(route('clinical-history.complete', $order))->assertRedirect(route('clinical-history.queue'));
         $this->get(route('valuation.index', [
             'tab' => 'atenciones', 'status' => 'finalizadas', 'period' => 'date', 'date' => today('America/Lima')->toDateString(),
