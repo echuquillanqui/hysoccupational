@@ -109,14 +109,13 @@ class BackupManager
     private function files(string $zipPath): void
     {
         $zip = $this->openZip($zipPath);
-        foreach (['private' => storage_path('app/private'), 'public' => storage_path('app/public')] as $label => $root) {
-            if (!is_dir($root)) continue;
+        $root = storage_path('app/private/auxiliary-exams');
+        if (is_dir($root)) {
             $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS));
             foreach ($iterator as $file) {
                 if (!$file->isFile()) continue;
                 $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
-                if ($label === 'private' && str_starts_with($relative, 'backups/')) continue;
-                $zip->addFile($file->getPathname(), "$label/$relative");
+                $zip->addFile($file->getPathname(), 'auxiliary-exams/'.$relative);
             }
         }
         $zip->close();

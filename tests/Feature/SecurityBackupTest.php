@@ -21,12 +21,13 @@ class SecurityBackupTest extends TestCase
 
         $admin = User::factory()->create(['is_system_admin' => true]);
         $this->actingAs($admin)->get(route('security.index'))->assertOk()->assertSee('Respaldos del sistema')
-            ->assertSee('Respaldo de base de datos')->assertSee('Respaldo de archivos')->assertSee('Diario')->assertSee('Semanal')->assertSee('Mensual');
+            ->assertSee('Respaldo de base de datos')->assertSee('Respaldo de exámenes auxiliares')->assertSee('Diario')->assertSee('Semanal')->assertSee('Mensual');
         $this->put(route('security.schedule.update'), ['database_frequency' => 'weekly', 'files_frequency' => 'monthly'])
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('backup_settings', ['id' => 1, 'database_frequency' => 'weekly', 'files_frequency' => 'monthly']);
 
         Storage::disk('local')->put('auxiliary-exams/12345678-paciente/2026-12-09/Laboratorio/resultado.pdf', 'PDF');
+        Storage::disk('local')->put('medical-stamps/no-incluir.png', 'SELLO');
         $manager = app(BackupManager::class);
         $database = $manager->create('database', 'manual');
         $files = $manager->create('files', 'manual');
@@ -40,7 +41,8 @@ class SecurityBackupTest extends TestCase
         $this->assertStringContainsString('INSERT INTO', $sql);
         $zip->close();
         $this->assertTrue($zip->open($files));
-        $this->assertNotFalse($zip->locateName('private/auxiliary-exams/12345678-paciente/2026-12-09/Laboratorio/resultado.pdf'));
+        $this->assertNotFalse($zip->locateName('auxiliary-exams/12345678-paciente/2026-12-09/Laboratorio/resultado.pdf'));
+        $this->assertFalse($zip->locateName('medical-stamps/no-incluir.png'));
         $zip->close();
 
         $record = collect($manager->records())->firstWhere('type', 'database');

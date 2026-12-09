@@ -10,7 +10,7 @@
     <form method="POST" action="{{ route('security.schedule.update') }}">
         @csrf @method('PUT')
         <div class="row g-3 mb-3">
-            @foreach(['database' => ['fa-database', 'Base de datos', 'Incluye estructura, usuarios, pacientes, historias, inventario y demás registros.'], 'files' => ['fa-folder-tree', 'Archivos', 'Conserva la nomenclatura y estructura de carpetas de documentos, imágenes, sellos y adjuntos.']] as $type => [$icon, $title, $description])
+            @foreach(['database' => ['fa-database', 'Base de datos', 'Incluye estructura, usuarios, pacientes, historias, inventario y demás registros.'], 'files' => ['fa-folder-tree', 'Exámenes auxiliares', 'Incluye únicamente las carpetas de pacientes con sus imágenes y PDF, conservando la nomenclatura por fecha y categoría.']] as $type => [$icon, $title, $description])
                 <div class="col-lg-6">
                     <section class="card border-0 shadow-sm h-100">
                         <div class="card-body d-flex flex-column">
@@ -40,7 +40,7 @@
                 <thead class="table-light"><tr><th>Fecha</th><th>Contenido</th><th>Frecuencia</th><th>Tamaño</th><th>Descarga</th></tr></thead>
                 <tbody>
                     @forelse($records as $record)
-                        <tr><td class="text-nowrap">{{ $record->created_at->format('d/m/Y H:i') }}</td><td>{{ $record->type === 'database' ? 'Base de datos' : 'Archivos' }}</td><td>{{ ['manual'=>'Manual','daily'=>'Diario','weekly'=>'Semanal','monthly'=>'Mensual'][$record->frequency] ?? ucfirst($record->frequency) }}</td><td>{{ number_format($record->size / 1048576, 2) }} MB</td><td><a class="btn btn-sm btn-outline-primary" href="{{ route('security.backups.download', [$record->type, $record->frequency, $record->file]) }}"><i class="fa-solid fa-download me-1"></i>Descargar</a></td></tr>
+                        <tr><td class="text-nowrap">{{ $record->created_at->format('d/m/Y H:i') }}</td><td>{{ $record->type === 'database' ? 'Base de datos' : 'Exámenes auxiliares' }}</td><td>{{ ['manual'=>'Manual','daily'=>'Diario','weekly'=>'Semanal','monthly'=>'Mensual'][$record->frequency] ?? ucfirst($record->frequency) }}</td><td>{{ number_format($record->size / 1048576, 2) }} MB</td><td><a class="btn btn-sm btn-outline-primary" href="{{ route('security.backups.download', [$record->type, $record->frequency, $record->file]) }}"><i class="fa-solid fa-download me-1"></i>Descargar</a></td></tr>
                     @empty
                         <tr><td colspan="5" class="text-center text-body-secondary py-4">Todavía no se generaron respaldos.</td></tr>
                     @endforelse
