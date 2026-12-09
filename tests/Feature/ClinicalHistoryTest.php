@@ -206,6 +206,14 @@ class ClinicalHistoryTest extends TestCase
         DB::table('medications')->where('id', $medication)->update(['stock' => 5]);
         $item = DB::table('prescription_items')->where('medication_id', $medication)->sole();
         $secondItem = DB::table('prescription_items')->where('medication_id', $secondMedication)->sole();
+        $this->get($queue)->assertOk()->assertSee('Estás entregando menos de lo recetado')
+            ->assertSee('Estás entregando más de lo recetado')->assertSee('Motivo de diferencia');
+        $this->post($dispense, [
+            'delivered' => 1,
+            'totals' => [$item->id => 4, $secondItem->id => 0],
+            'partial_reasons' => [$secondItem->id => 'Pendiente de verificación'],
+        ])->assertSessionHasErrors('partial_reasons.'.$item->id);
+        $this->assertDatabaseCount('medication_movements', 0);
         $partial = ['delivered' => 1, 'totals' => [$item->id => 1, $secondItem->id => 0]];
         $partial['partial_reasons'][$item->id] = 'Paciente solicita recoger el saldo después';
         $this->post($dispense, $partial)->assertSessionHasErrors('partial_reasons.'.$secondItem->id);

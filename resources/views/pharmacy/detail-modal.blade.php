@@ -14,11 +14,16 @@
                 @if ($canDispense)
                     x-data="{
                         partial: false,
-                        pending: {},
+                        excess: false,
+                        differences: {},
                         updateDelivery() {
-                            this.pending = Object.fromEntries(Array.from(this.$el.querySelectorAll('[data-delivery-total]'))
-                                .map(input => [input.dataset.deliveryTotal, input.valueAsNumber < Number(input.max)]));
-                            this.partial = Object.values(this.pending).some(Boolean);
+                            this.differences = Object.fromEntries(Array.from(this.$el.querySelectorAll('[data-delivery-total]')).map(input => {
+                                const total = input.valueAsNumber;
+                                const prescribed = Number(input.dataset.prescribed);
+                                return [input.dataset.deliveryTotal, total < prescribed ? 'less' : (total > prescribed ? 'more' : 'exact')];
+                            }));
+                            this.partial = Object.values(this.differences).includes('less');
+                            this.excess = Object.values(this.differences).includes('more');
                         }
                     }"
                     x-init="updateDelivery()"
@@ -27,13 +32,23 @@
             @if ($restoreInput)
                 @include('access.feedback')
             @endif
+            @if ($canDispense)
+                <div class="alert alert-warning py-2" x-cloak x-show="partial">
+                    <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>
+                    Estás entregando menos de lo recetado. Debes indicar el motivo.
+                </div>
+                <div class="alert alert-danger py-2" x-cloak x-show="excess">
+                    <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>
+                    Estás entregando más de lo recetado. Debes indicar el motivo.
+                </div>
+            @endif
             <div class="table-responsive">
                 <table class="table table-sm align-middle small mb-2">
                     <thead><tr><th scope="col">Medicamento</th><th scope="col">Dosis y frecuencia</th><th scope="col">Recetado</th>
                         <th scope="col">Entregado</th><th scope="col">Por entregar</th>
                         <th scope="col">Stock actual</th>
                         @if ($canDispense)<th scope="col">Total tras esta entrega</th>@endif
-                        <th scope="col">Motivo de entrega parcial</th>
+                        <th scope="col">Motivo de diferencia</th>
                     </tr></thead>
                     <tbody>
                         @foreach ($items->get($recipe->id, []) as $item)
@@ -49,10 +64,10 @@
                                 </td>
                                 @if ($canDispense)
                                     <td>
-                                        <input class="form-control form-control-sm" type="number" step="1" data-delivery-total="{{ $item->id }}"
+                                        <input class="form-control form-control-sm" type="number" step="1" data-delivery-total="{{ $item->id }}" data-prescribed="{{ $item->quantity }}"
                                             form="dispense-{{ $recipe->id }}" name="totals[{{ $item->id }}]"
                                             aria-label="Total entregado de {{ $item->description }}"
-                                            min="{{ $item->delivered_quantity }}" max="{{ $item->quantity }}"
+                                            min="{{ $item->delivered_quantity }}" max="{{ $item->delivered_quantity + max(0, $item->stock) }}"
                                             value="{{ $restoreInput ? old('totals.'.$item->id) : $item->delivered_quantity + ($item->active ? min($remaining, $item->stock) : 0) }}" required>
                                     </td>
                                 @endif
@@ -60,10 +75,10 @@
                                     @if ($canDispense)
                                         <textarea class="form-control form-control-sm" rows="2" maxlength="500"
                                             form="dispense-{{ $recipe->id }}" name="partial_reasons[{{ $item->id }}]"
-                                            aria-label="Motivo de entrega parcial de {{ $item->description }}" placeholder="Indica el motivo"
-                                            x-show="pending[{{ $item->id }}]" :disabled="!pending[{{ $item->id }}]"
-                                            :required="!!pending[{{ $item->id }}]">{{ $restoreInput ? old('partial_reasons.'.$item->id, $item->partial_reason) : $item->partial_reason }}</textarea>
-                                        <span class="text-body-secondary" x-show="!pending[{{ $item->id }}]">{{ $item->partial_reason ?: '—' }}</span>
+                                            aria-label="Motivo de diferencia de {{ $item->description }}" placeholder="Indica el motivo"
+                                            x-show="differences[{{ $item->id }}] !== 'exact'" :disabled="differences[{{ $item->id }}] === 'exact'"
+                                            :required="differences[{{ $item->id }}] !== 'exact'">{{ $restoreInput ? old('partial_reasons.'.$item->id, $item->partial_reason) : $item->partial_reason }}</textarea>
+                                        <span class="text-body-secondary" x-show="differences[{{ $item->id }}] === 'exact'">{{ $item->partial_reason ?: '—' }}</span>
                                     @else
                                         {{ $item->partial_reason ?: '—' }}
                                     @endif
@@ -109,7 +124,7 @@
                     </div>
                     <button class="btn btn-primary btn-sm" type="submit">
                         <i class="fa-solid fa-check me-1" aria-hidden="true"></i>
-                        <span x-text="partial ? 'Confirmar entrega parcial' : 'Confirmar entrega completa'">Confirmar entrega</span>
+                        <span x-text="excess ? 'Confirmar entrega mayor a la receta' : (partial ? 'Confirmar entrega parcial' : 'Confirmar entrega completa')">Confirmar entrega</span>
                     </button>
                 </form>
             @endif

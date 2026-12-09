@@ -89,14 +89,18 @@ class PharmacyController extends Controller
                 ->whereIn('id', $items->pluck('medication_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $increments = [];
             $pendingItems = [];
+            $differentItems = [];
             foreach ($items as $item) {
                 $total = (int) $totals[$item->id];
-                if ($total < $item->delivered_quantity || $total > $item->quantity) {
+                if ($total < $item->delivered_quantity) {
                     throw ValidationException::withMessages(['delivered' =>
-                        "{$item->description}: el total debe estar entre {$item->delivered_quantity} y {$item->quantity}. Actualiza la cola si hubo otra entrega."]);
+                        "{$item->description}: el total no puede ser menor que las {$item->delivered_quantity} unidades ya entregadas. Actualiza la cola si hubo otra entrega."]);
                 }
                 if ($total < $item->quantity) {
                     $pendingItems[] = $item;
+                }
+                if ($total !== (int) $item->quantity) {
+                    $differentItems[] = [$item, $total > $item->quantity ? 'more' : 'less'];
                 }
                 $quantity = $total - $item->delivered_quantity;
                 if ($quantity === 0) {
@@ -112,15 +116,14 @@ class PharmacyController extends Controller
                 }
                 $increments[$item->medication_id] = $quantity;
             }
-            if (!$increments) {
-                return null;
-            }
             $reasons = [];
             $errors = [];
-            foreach ($pendingItems as $item) {
+            foreach ($differentItems as [$item, $difference]) {
                 $reason = $data['partial_reasons'][$item->id] ?? null;
                 if (blank($reason)) {
-                    $errors["partial_reasons.$item->id"] = "Indica por qué quedan unidades pendientes de {$item->description}.";
+                    $errors["partial_reasons.$item->id"] = $difference === 'more'
+                        ? "Indica por qué se entregará más de lo recetado de {$item->description}."
+                        : "Indica por qué se entregará menos de lo recetado de {$item->description}.";
                 } else {
                     $reasons[$item->medication_id] = $reason;
                 }
@@ -128,11 +131,15 @@ class PharmacyController extends Controller
             if ($errors) {
                 throw ValidationException::withMessages($errors);
             }
-            foreach ($pendingItems as $item) {
+            foreach ($differentItems as [$item]) {
                 DB::table('prescription_items')->where('id', $item->id)
                     ->update(['partial_reason' => $reasons[$item->medication_id]]);
             }
+            if (!$increments) {
+                return null;
+            }
             $complete = !$pendingItems;
+            $hasExcess = collect($differentItems)->contains(fn ($difference) => $difference[1] === 'more');
 
             $timestamp = now();
             $day = WorkSite::date();
@@ -159,13 +166,14 @@ class PharmacyController extends Controller
                 'dispensing_completed_at' => $complete ? $timestamp : null,
             ]);
 
-            return ['complete' => $complete, 'lowStock' => $lowStock];
+            return ['complete' => $complete, 'hasExcess' => $hasExcess, 'lowStock' => $lowStock];
         }, 3);
 
-        $message = match ($result['complete'] ?? null) {
-            true => 'Entrega completa confirmada y registrada en el kárdex.',
-            false => 'Entrega parcial confirmada. Las unidades restantes siguen pendientes.',
-            null => 'No hay unidades adicionales para confirmar.',
+        $message = match (true) {
+            ($result['hasExcess'] ?? false) => 'Entrega mayor a lo recetado confirmada. El motivo quedó registrado en el kárdex.',
+            ($result['complete'] ?? null) === true => 'Entrega completa confirmada y registrada en el kárdex.',
+            ($result['complete'] ?? null) === false => 'Entrega parcial confirmada. Las unidades restantes siguen pendientes.',
+            default => 'No hay unidades adicionales para confirmar.',
         };
 
         return back()->with('status', $message)->with('prescription_stock_alert', $result['lowStock'] ?? []);
