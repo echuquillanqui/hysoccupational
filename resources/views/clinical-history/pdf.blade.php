@@ -17,7 +17,8 @@
         p { margin: 0 0 4pt; overflow-wrap: break-word; }
         .header p { margin-bottom: 0; }
         .identity { background: #eef7fc; margin: 8pt 0; }
-        .identity td { width: 33%; padding: 4pt 8pt; border: 1pt solid #d8e7f0; }
+        .identity { table-layout: fixed; }
+        .identity td { padding: 4pt 7pt; border: 1pt solid #d8e7f0; overflow-wrap: break-word; }
         .field { font-size: 7pt; font-weight: bold; color: #435d75; display: block; }
         .patient { font-size: 10pt; font-weight: bold; }
         .section-title { margin: 6pt 0 3pt; padding-bottom: 2pt; border-bottom: 1pt solid #b7d8ea;
@@ -59,19 +60,26 @@
         </tr>
     </table>
     <table class="identity" aria-label="Datos del paciente">
+        <colgroup>
+            <col style="width: 13%">
+            <col style="width: 27%">
+            <col style="width: 30%">
+            <col style="width: 30%">
+        </colgroup>
         <tr>
-            <td colspan="2"><span class="field">PACIENTE</span><span class="patient">{{ $order->last_names }}, {{ $order->first_names }}</span></td>
-            <td><span class="field">N.° DE HCL ({{ \App\Models\Patient::DOCUMENT_TYPES[$patient->document_type] }})</span>{{ $order->document_number }}</td>
+            <td colspan="3"><span class="field">PACIENTE</span><span class="patient">{{ $order->last_names }}, {{ $order->first_names }}</span></td>
+            <td><span class="field">N.° DE HCL</span>{{ $order->document_number }}</td>
         </tr>
         <tr>
             <td><span class="field">EDAD</span>{{ $age }} años</td>
             <td><span class="field">SEXO</span>{{ \App\Models\Patient::SEX_OPTIONS[$patient->sex] }}</td>
-            <td><span class="field">TIPO DE ATENCIÓN</span>{{ \App\Http\Controllers\AttentionOrderController::CARE_TYPES[$order->care_type] ?? strtoupper($order->care_type ?: 'No especificado') }}</td>
+            <td colspan="2"><span class="field">TIPO DE ATENCIÓN</span>{{ \App\Http\Controllers\AttentionOrderController::CARE_TYPES[$order->care_type] ?? strtoupper($order->care_type ?: 'No especificado') }}</td>
         </tr>
         <tr>
             <td><span class="field">CELULAR</span>{{ $patient->phone ?: '—' }}</td>
             <td><span class="field">VÍNCULO LABORAL</span>{{ $order->affiliation === 'kolpa' ? 'KOLPA' : 'Contrata · '.($order->contractor ?? '—') }}</td>
-            <td><span class="field">PUESTO / ÁREA</span>{{ $order->job_title ?: '—' }} / {{ $order->work_area ?: '—' }}</td>
+            <td><span class="field">ÁREA</span>{{ $order->work_area ?: '—' }}</td>
+            <td><span class="field">PUESTO</span>{{ $order->job_title ?: '—' }}</td>
         </tr>
     </table>
     <footer class="footer">Historia clínica · {{ sprintf('OA-%06d', $order->id) }} · Documento de uso clínico</footer>
