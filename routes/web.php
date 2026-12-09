@@ -152,6 +152,8 @@ Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix(
         ->middleware(RequirePermission::class.':logistics.status')->name('status');
     Route::post('{site}/medicamentos/{medication}/movimientos', [LogisticsController::class, 'movement'])->whereNumber('medication')
         ->middleware(RequirePermission::class.':logistics.movement')->name('movement');
+    Route::post('{site}/botiquines/implementaciones', [LogisticsController::class, 'implementFirstAidKit'])
+        ->middleware(RequirePermission::class.':logistics.movement')->name('first-aid.implement');
     Route::post('{site}/solicitudes', [LogisticsController::class, 'saveRequest'])
         ->middleware(RequirePermission::class.':logistics.request')->name('request');
     Route::get('{site}/solicitudes/{order}/pdf', [LogisticsController::class, 'requestPdf'])->whereNumber('order')

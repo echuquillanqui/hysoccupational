@@ -8,7 +8,7 @@
             <h1 class="mb-1">Logística</h1>
             <p class="mb-0">Inventario, movimientos y solicitudes de medicamentos</p>
         </div>
-        @if ($site && in_array($tab, ['inventario', 'botiquines'], true) && $actor->hasPermission('logistics.create'))
+        @if ($site && ($tab === 'inventario' || ($tab === 'botiquines' && $botiquinView === 'productos')) && $actor->hasPermission('logistics.create'))
             <button type="button" class="btn btn-info configuration-create" data-bs-toggle="modal" data-bs-target="#medicationNew">
                 <i class="fa-solid fa-plus me-1" aria-hidden="true"></i> {{ $tab === 'botiquines' ? 'Registrar artículo' : 'Registrar medicamento' }}
             </button>
@@ -39,7 +39,7 @@
                     </a>
                 @endforeach
             </nav>
-            @if (!$newRequest && $actor->hasPermission('logistics.export'))
+            @if (!$newRequest && !($tab === 'botiquines' && $botiquinView !== 'productos') && $actor->hasPermission('logistics.export'))
                 <div class="d-flex gap-2">
                     @foreach (['xlsx' => ['fa-file-excel', 'Excel'], 'pdf' => ['fa-file-pdf', 'PDF']] as $format => [$icon, $label])
                         <a class="btn btn-outline-primary" href="{{ route('logistics.export', ['site' => $site, 'format' => $format, 'tab' => $tab] + ($tab === 'inventario' && $search !== '' ? ['q' => $search] : []) + $dates->parameters()) }}">
@@ -53,6 +53,17 @@
             @endif
         </div>
 
+        @if ($tab === 'botiquines')
+            <nav class="nav nav-tabs mb-3" aria-label="Gestión de botiquines">
+                @foreach(['productos' => ['fa-boxes-stacked', 'Productos para botiquines'], 'implementar' => ['fa-kit-medical', 'Implementar botiquín'], 'historial' => ['fa-clock-rotate-left', 'Implementaciones']] as $key => [$icon, $label])
+                    @continue($key === 'implementar' && !$actor->hasPermission('logistics.movement'))
+                    <a class="nav-link {{ $botiquinView === $key ? 'active' : '' }}" href="{{ route('logistics.index', ['site' => $site->id, 'tab' => 'botiquines', 'botiquin_view' => $key]) }}">
+                        <i class="fa-solid {{ $icon }} me-1"></i>{{ $label }}
+                    </a>
+                @endforeach
+            </nav>
+        @endif
+
         @if ($tab === 'solicitudes' && $actor->hasPermission('logistics.request'))
             <nav class="nav nav-tabs mb-3" aria-label="Vistas de solicitudes">
                 <a class="nav-link {{ !$newRequest ? 'active' : '' }}" href="{{ route('logistics.index', ['site' => $site->id, 'tab' => 'solicitudes']) }}">Historial de solicitudes</a>
@@ -62,11 +73,15 @@
             </nav>
         @endif
 
-        @if ($newRequest)
+        @if ($tab === 'botiquines' && $botiquinView === 'implementar')
+            @include('logistics.first-aid-implementation-form')
+        @elseif ($tab === 'botiquines' && $botiquinView === 'historial')
+            @include('logistics.first-aid-implementations')
+        @elseif ($newRequest)
             @include('logistics.request-form')
         @else
         @include('shared.date-filter', [
-            'url' => route('logistics.index'), 'preserve' => ['site' => $site->id, 'tab' => $tab],
+            'url' => route('logistics.index'), 'preserve' => ['site' => $site->id, 'tab' => $tab, 'botiquin_view' => $tab === 'botiquines' ? $botiquinView : null],
             'label' => $tab === 'movimientos' ? 'Fecha del movimiento' : 'Fecha de registro',
             'searchField' => in_array($tab, ['inventario', 'botiquines'], true) ? [
                 'label' => $tab === 'botiquines' ? 'Nombre del artículo' : 'Nombre del medicamento', 'value' => $search, 'max' => 180,
@@ -188,7 +203,7 @@
         </div>
         {{ $rows->links('pagination::bootstrap-5') }}
         @endif
-        @if (in_array($tab, ['inventario', 'botiquines'], true))
+        @if ($tab === 'inventario' || ($tab === 'botiquines' && $botiquinView === 'productos'))
             @if ($actor->hasPermission('logistics.create'))
                 @include('logistics.medication-modal', ['item' => null])
             @endif

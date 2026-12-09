@@ -29,6 +29,8 @@ class LogisticsController extends Controller
         $site = $request->filled('site') ? $sites->firstWhere('id', $request->integer('site')) : $sites->first();
         abort_if($request->filled('site') && !$site, 403);
         $tab = $this->tab($request);
+        $botiquinView = $tab === 'botiquines' && in_array($request->query('botiquin_view'), ['productos', 'implementar', 'historial'], true)
+            ? $request->query('botiquin_view') : 'productos';
         $newRequest = $tab === 'solicitudes' && $request->query('mode') === 'new';
         if ($newRequest) {
             abort_unless($request->user()->hasPermission('logistics.request'), 403);
@@ -43,7 +45,27 @@ class LogisticsController extends Controller
         $contractors = $site ? DB::table('contractors')->where('company_id', $site->company_id)->orderBy('name')->get(['id', 'name']) : collect();
 
         if ($site) {
-            if (!$newRequest) {
+            if ($tab === 'botiquines' && $botiquinView === 'implementar') {
+                $catalog = DB::table('medications')->where('site_id', $site->id)->where('inventory_type', 'first_aid')
+                    ->where('active', true)->orderBy('description')->get(['id', 'code', 'description', 'presentation', 'stock', 'unit_cost']);
+            } elseif ($tab === 'botiquines' && $botiquinView === 'historial') {
+                $query = DB::table('first_aid_implementations as f')
+                    ->join('contractors as c', 'c.id', '=', 'f.contractor_id')
+                    ->join('users as u', 'u.id', '=', 'f.user_id')
+                    ->join('first_aid_implementation_items as d', 'd.first_aid_implementation_id', '=', 'f.id')
+                    ->join('medications as m', 'm.id', '=', 'd.medication_id')
+                    ->where('f.site_id', $site->id)
+                    ->select('f.id', 'f.implemented_on', 'f.notes', 'f.created_at', 'c.name as contractor', 'u.name as responsible')
+                    ->selectRaw('COUNT(d.id) as item_count, SUM(d.quantity) as total_units, SUM(d.quantity * COALESCE(d.unit_cost, 0)) as total_cost')
+                    ->groupBy('f.id', 'f.implemented_on', 'f.notes', 'f.created_at', 'c.name', 'u.name')
+                    ->orderByDesc('f.implemented_on')->orderByDesc('f.id');
+                $rows = $dates->apply($query, 'f.implemented_on', dateOnly: true)->paginate(20)->withQueryString();
+                $details = DB::table('first_aid_implementation_items as d')->join('medications as m', 'm.id', '=', 'd.medication_id')
+                    ->whereIn('d.first_aid_implementation_id', collect($rows->items())->pluck('id'))
+                    ->orderBy('m.description')->get(['d.first_aid_implementation_id', 'd.quantity', 'd.unit_cost', 'm.description', 'm.presentation'])
+                    ->groupBy('first_aid_implementation_id');
+                $rows->getCollection()->each(fn ($row) => $row->items = $details->get($row->id, collect()));
+            } elseif (!$newRequest) {
                 $query = $tab === 'solicitudes' ? $this->requests($site) : $this->reportQuery($site, $tab, $canValueStock);
                 if (in_array($tab, ['inventario', 'botiquines'], true) && $search !== '') {
                     $query->where('description', 'like', '%'.$search.'%');
@@ -63,7 +85,60 @@ class LogisticsController extends Controller
             }
         }
 
-        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue', 'search', 'inventoryType', 'contractors'));
+        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue', 'search', 'inventoryType', 'contractors', 'botiquinView'));
+    }
+
+    public function implementFirstAidKit(Request $request, Site $site)
+    {
+        $this->authorizeSite($request, $site);
+        $data = $request->validate([
+            'contractor_id' => ['required', 'integer', Rule::exists('contractors', 'id')->where('company_id', $site->company_id)],
+            'implemented_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.today('America/Lima')->toDateString()],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.medication_id' => ['required', 'integer', 'distinct', Rule::exists('medications', 'id')->where('site_id', $site->id)->where('inventory_type', 'first_aid')->where('active', true)],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000000'],
+        ], [
+            'items.required' => 'Selecciona al menos un producto para implementar el botiquín.',
+            'items.*.medication_id.distinct' => 'Cada producto solo puede seleccionarse una vez.',
+            'items.*.medication_id.exists' => 'Uno de los productos ya no está disponible.',
+        ]);
+
+        $implementationId = DB::transaction(function () use ($request, $site, $data) {
+            $requested = collect($data['items'])->keyBy(fn ($item) => (int) $item['medication_id']);
+            $products = DB::table('medications')->where('site_id', $site->id)->where('inventory_type', 'first_aid')
+                ->where('active', true)->whereIn('id', $requested->keys())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if ($products->count() !== $requested->count()) {
+                throw ValidationException::withMessages(['items' => 'Algunos productos ya no están disponibles.']);
+            }
+            $id = DB::table('first_aid_implementations')->insertGetId([
+                'site_id' => $site->id, 'contractor_id' => $data['contractor_id'], 'user_id' => $request->user()->id,
+                'implemented_on' => $data['implemented_on'], 'notes' => $data['notes'] ?? null,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            foreach ($products as $product) {
+                $quantity = (int) $requested[$product->id]['quantity'];
+                if ($quantity > $product->stock) {
+                    throw ValidationException::withMessages(['items' => "La cantidad de {$product->description} supera el stock disponible ({$product->stock})."]);
+                }
+                $balance = $product->stock - $quantity;
+                DB::table('medications')->where('id', $product->id)->update(['stock' => $balance, 'updated_at' => now()]);
+                $movement = DB::table('medication_movements')->insertGetId([
+                    'medication_id' => $product->id, 'user_id' => $request->user()->id, 'contractor_id' => $data['contractor_id'],
+                    'type' => 'salida', 'quantity' => $quantity, 'stock_after' => $balance,
+                    'occurred_on' => $data['implemented_on'], 'reason' => sprintf('Implementación de botiquín IMP-%06d', $id),
+                    'delivery_unit_cost' => $product->unit_cost, 'created_at' => now(),
+                ]);
+                DB::table('first_aid_implementation_items')->insert([
+                    'first_aid_implementation_id' => $id, 'medication_id' => $product->id,
+                    'medication_movement_id' => $movement, 'quantity' => $quantity, 'unit_cost' => $product->unit_cost,
+                ]);
+            }
+            return $id;
+        }, 3);
+
+        return redirect()->route('logistics.index', ['site' => $site->id, 'tab' => 'botiquines', 'botiquin_view' => 'historial'])
+            ->with('status', sprintf('Implementación IMP-%06d registrada y stock descontado.', $implementationId));
     }
 
     public function saveMedication(Request $request, Site $site, ?int $medication = null)
@@ -164,12 +239,11 @@ class LogisticsController extends Controller
         $inventoryItem = $this->medication($site, $medication)->first();
         abort_unless($inventoryItem, 404);
         $data = $request->validateWithBag($bag, [
-            'type' => ['required', Rule::in(['entrada', 'salida'])],
+            'type' => ['required', Rule::in($inventoryItem->inventory_type === 'first_aid' ? ['entrada'] : ['entrada', 'salida'])],
             'quantity' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'occurred_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.today('America/Lima')->toDateString()],
             'reason' => ['required', 'string', 'max:250'],
-            'contractor_id' => $inventoryItem->inventory_type === 'first_aid' && $request->input('type') === 'salida'
-                ? ['required', 'integer', Rule::exists('contractors', 'id')->where('company_id', $site->company_id)] : ['nullable'],
+            'contractor_id' => ['nullable'],
         ]);
 
         $alert = DB::transaction(function () use ($request, $site, $medication, $data, $bag) {

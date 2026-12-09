@@ -20,18 +20,9 @@
                         <label for="{{ $bag }}-type" class="form-label">Tipo</label>
                         <select class="form-select" id="{{ $bag }}-type" name="type" x-model="type">
                             <option value="entrada">Entrada</option>
-                            <option value="salida" @selected($invalid && old('type') === 'salida')>Salida</option>
+                            @if($item->inventory_type !== 'first_aid')<option value="salida" @selected($invalid && old('type') === 'salida')>Salida</option>@endif
                         </select>
                     </div>
-                    @if($item->inventory_type === 'first_aid')
-                        <div class="col-12" x-show="type === 'salida'" x-cloak>
-                            <label for="{{ $bag }}-contractor" class="form-label">Contrata que recibe el botiquín *</label>
-                            <select class="form-select" id="{{ $bag }}-contractor" name="contractor_id" data-catalog-picker data-live-search="true" :disabled="type !== 'salida'" :required="type === 'salida'">
-                                <option value="">Selecciona una contrata...</option>
-                                @foreach($contractors as $contractorOption)<option value="{{ $contractorOption->id }}" @selected((string)old('contractor_id') === (string)$contractorOption->id)>{{ $contractorOption->name }}</option>@endforeach
-                            </select>
-                        </div>
-                    @endif
                     <div class="col-sm-6">
                         <label for="{{ $bag }}-quantity" class="form-label">Cantidad</label>
                         <input class="form-control" id="{{ $bag }}-quantity" type="number" min="1" max="1000000000" name="quantity" required value="{{ $invalid ? old('quantity') : '' }}">

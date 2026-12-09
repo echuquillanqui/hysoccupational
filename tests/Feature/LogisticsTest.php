@@ -191,11 +191,21 @@ class LogisticsTest extends TestCase
         $movement = route('logistics.movement', [$site, $item->id]);
         $base = ['occurred_on' => today('America/Lima')->toDateString(), 'reason' => 'Implementación'];
         $this->post($movement, $base + ['type' => 'entrada', 'quantity' => 5])->assertRedirect();
-        $this->post($movement, $base + ['type' => 'salida', 'quantity' => 2, 'contractor_id' => $contractor])->assertRedirect();
+        $this->post(route('logistics.first-aid.implement', $site), [
+            'contractor_id' => $contractor, 'implemented_on' => today('America/Lima')->toDateString(),
+            'notes' => 'Botiquín para campamento',
+            'items' => [['medication_id' => $item->id, 'quantity' => 2]],
+        ])->assertRedirect(route('logistics.index', ['site' => $site->id, 'tab' => 'botiquines', 'botiquin_view' => 'historial']))
+            ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('medication_movements', [
             'medication_id' => $item->id, 'type' => 'salida', 'quantity' => 2, 'contractor_id' => $contractor,
             'delivery_unit_cost' => '2.59',
         ]);
+        $this->assertDatabaseHas('first_aid_implementations', ['site_id' => $site->id, 'contractor_id' => $contractor, 'notes' => 'Botiquín para campamento']);
+        $this->assertDatabaseHas('first_aid_implementation_items', ['medication_id' => $item->id, 'quantity' => 2, 'unit_cost' => '2.59']);
+        $this->assertDatabaseHas('medications', ['id' => $item->id, 'stock' => 3]);
+        $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'botiquines', 'botiquin_view' => 'historial']))
+            ->assertOk()->assertSee('IMP-000001')->assertSee('Contrata botiquín')->assertSee('Gasa estéril 10x10 cm');
         $this->getJson(route('clinical-history.medications', ['q' => 'Gasa']))->assertOk()->assertJsonCount(0);
     }
 
