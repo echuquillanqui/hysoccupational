@@ -275,6 +275,8 @@ class ClinicalHistoryTest extends TestCase
         ])->assertRedirect(route('clinical-history.index', ['order' => $order, 'tab' => 'auxiliares']))->assertSessionHasNoErrors();
         $this->assertDatabaseCount('auxiliary_exam_files', 2);
         $auxiliary = DB::table('auxiliary_exam_files')->where('mime_type', 'image/png')->first();
+        $this->assertStringContainsString('auxiliary-exams/12345678-prueba-paciente/', $auxiliary->storage_path);
+        $this->assertStringContainsString('/Laboratorio/', $auxiliary->storage_path);
         Storage::disk('local')->assertExists($auxiliary->storage_path);
         $this->get(route('clinical-history.auxiliary-exams.preview', [$order, $auxiliary->id]))
             ->assertOk()->assertHeader('Content-Type', 'image/png');

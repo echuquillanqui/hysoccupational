@@ -86,7 +86,7 @@ class CompanyConfigurationTest extends TestCase
         ], JSON_THROW_ON_ERROR);
 
         $this->put(route('configuration.google-drive.update'), [
-            'enabled' => '1',
+            'storage_mode' => 'google_drive',
             'root_folder_id' => 'CarpetaRaiz_123',
             'credentials' => UploadedFile::fake()->createWithContent('service-account.json', $credentials),
         ])->assertRedirect()->assertSessionHasNoErrors();
@@ -110,5 +110,10 @@ class CompanyConfigurationTest extends TestCase
         $this->from(route('configuration.google-drive.edit'))->post(route('configuration.google-drive.test'))
             ->assertRedirect(route('configuration.google-drive.edit'))->assertSessionHasErrors('drive');
         $this->assertFalse($setting->fresh()->last_test_succeeded);
+
+        $this->put(route('configuration.google-drive.update'), ['storage_mode' => 'local'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertFalse($setting->fresh()->enabled);
+        $this->get(route('configuration.google-drive.edit'))->assertOk()->assertSee('Almacenamiento local activo');
     }
 }

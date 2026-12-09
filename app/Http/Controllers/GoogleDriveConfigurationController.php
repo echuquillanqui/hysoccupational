@@ -20,9 +20,9 @@ class GoogleDriveConfigurationController extends Controller
     {
         $setting = DriveSetting::query()->firstOrNew();
         $data = $request->validate([
-            'enabled' => ['nullable', 'boolean'],
-            'root_folder_id' => ['required_if:enabled,1', 'nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9_-]+$/'],
-            'credentials' => [$setting->credentials_path ? 'nullable' : 'required_if:enabled,1', 'file', 'mimes:json,txt', 'max:1024'],
+            'storage_mode' => ['required', 'in:local,google_drive'],
+            'root_folder_id' => ['required_if:storage_mode,google_drive', 'nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'credentials' => [$setting->credentials_path ? 'nullable' : 'required_if:storage_mode,google_drive', 'file', 'mimes:json,txt', 'max:1024'],
         ], [
             'root_folder_id.required_if' => 'Ingresa el ID de la carpeta principal de Google Drive.',
             'root_folder_id.regex' => 'El ID de la carpeta de Google Drive no tiene un formato válido.',
@@ -49,7 +49,7 @@ class GoogleDriveConfigurationController extends Controller
 
         $oldPath = $setting->credentials_path;
         $setting->fill([
-            'enabled' => $request->boolean('enabled'),
+            'enabled' => $data['storage_mode'] === 'google_drive',
             'root_folder_id' => $data['root_folder_id'] ?? null,
             'credentials_path' => $newPath ?: $oldPath,
             'last_tested_at' => null,

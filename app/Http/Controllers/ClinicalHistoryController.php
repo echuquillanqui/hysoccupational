@@ -197,7 +197,7 @@ class ClinicalHistoryController extends Controller
                     DB::table('auxiliary_exam_files')->insert([
                         'patient_id' => $patient->id, 'attention_order_id' => $order, 'uploaded_by' => $request->user()->id,
                         'category' => $data['category'], 'exam_date' => $data['exam_date'], 'title' => $data['title'],
-                        'original_name' => $file->getClientOriginalName(), 'mime_type' => $file->getMimeType(), 'size' => $file->getSize(),
+                        'original_name' => $file->getClientOriginalName(), 'mime_type' => $stored['mime_type'], 'size' => $stored['size'],
                         'storage_disk' => $stored['disk'], 'storage_path' => $stored['path'], 'drive_file_id' => $stored['drive_id'],
                         'created_at' => now(), 'updated_at' => now(),
                     ]);

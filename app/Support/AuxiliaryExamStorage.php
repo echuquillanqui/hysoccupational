@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 class AuxiliaryExamStorage
@@ -16,17 +17,17 @@ class AuxiliaryExamStorage
     {
         $safeName = Str::ulid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $relative = 'auxiliary-exams/'.$patientFolder.'/'.$date.'/'.$category.'/'.$safeName;
+        [$contents, $mimeType] = $this->optimized($file);
         if (!$this->usesGoogleDrive()) {
-            $stored = $file->storeAs(dirname($relative), basename($relative), 'local');
-            if (!$stored) throw new RuntimeException('No se pudo almacenar el archivo auxiliar.');
-            return ['disk' => 'local', 'path' => $stored, 'drive_id' => null];
+            if (!Storage::disk('local')->put($relative, $contents)) throw new RuntimeException('No se pudo almacenar el archivo auxiliar.');
+            return ['disk' => 'local', 'path' => $relative, 'drive_id' => null, 'size' => strlen($contents), 'mime_type' => $mimeType];
         }
         $token = $this->token();
         $parent = $this->rootFolderId();
         if (!$parent) throw new RuntimeException('Falta GOOGLE_DRIVE_ROOT_FOLDER_ID.');
         foreach (['Pacientes', $patientFolder, $date, $category] as $folder) $parent = $this->folder($token, $parent, $folder);
-        $created = $this->upload($token, $parent, $safeName, $file->getMimeType() ?: 'application/octet-stream', $file->get());
-        return ['disk' => 'google_drive', 'path' => $relative, 'drive_id' => $created['id']];
+        $created = $this->upload($token, $parent, $safeName, $mimeType, $contents);
+        return ['disk' => 'google_drive', 'path' => $relative, 'drive_id' => $created['id'], 'size' => strlen($contents), 'mime_type' => $mimeType];
     }
 
     public function content(object $record): string
@@ -110,6 +111,63 @@ class AuxiliaryExamStorage
             ."--{$boundary}\r\nContent-Type: {$mimeType}\r\n\r\n{$contents}\r\n--{$boundary}--";
         return Http::withToken($token)->withBody($body, 'multipart/related; boundary='.$boundary)
             ->post('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id')->throw()->json();
+    }
+
+    private function optimized(UploadedFile $file): array
+    {
+        $original = $file->get();
+        $mime = $file->getMimeType() ?: 'application/octet-stream';
+        $optimized = str_starts_with($mime, 'image/') ? $this->optimizeImage($original, $mime)
+            : ($mime === 'application/pdf' ? $this->optimizePdf($original) : null);
+        return [$optimized !== null && strlen($optimized) < strlen($original) ? $optimized : $original, $mime];
+    }
+
+    private function optimizeImage(string $contents, string $mime): ?string
+    {
+        if (!function_exists('imagecreatefromstring')) return null;
+        $image = @imagecreatefromstring($contents);
+        if (!$image) return null;
+        $bufferLevel = ob_get_level();
+        try {
+            ob_start();
+            $written = match ($mime) {
+                'image/jpeg' => imagejpeg($image, null, 90),
+                'image/png' => imagepng($image, null, 9),
+                'image/webp' => function_exists('imagewebp') && imagewebp($image, null, 90),
+                default => false,
+            };
+            $result = ob_get_clean();
+            return $written && is_string($result) ? $result : null;
+        } finally {
+            imagedestroy($image);
+            while (ob_get_level() > $bufferLevel) ob_end_clean();
+        }
+    }
+
+    private function optimizePdf(string $contents): ?string
+    {
+        $source = tempnam(sys_get_temp_dir(), 'aux-pdf-source-');
+        $target = tempnam(sys_get_temp_dir(), 'aux-pdf-target-');
+        if (!$source || !$target) return null;
+        file_put_contents($source, $contents);
+        try {
+            $binaries = PHP_OS_FAMILY === 'Windows' ? ['gswin64c', 'gswin32c', 'gs'] : ['gs'];
+            foreach ($binaries as $binary) {
+                try {
+                    $process = new Process([$binary, '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.6', '-dPDFSETTINGS=/printer',
+                        '-dNOPAUSE', '-dQUIET', '-dBATCH', '-dDetectDuplicateImages=true', '-dCompressFonts=true',
+                        '-sOutputFile='.$target, $source]);
+                    $process->setTimeout(45)->run();
+                    if ($process->isSuccessful() && is_file($target) && filesize($target) > 0) return file_get_contents($target) ?: null;
+                } catch (Throwable) {
+                    // Si Ghostscript no está instalado se conserva el PDF original.
+                }
+            }
+            return null;
+        } finally {
+            @unlink($source);
+            @unlink($target);
+        }
     }
 
     private function usesGoogleDrive(): bool
