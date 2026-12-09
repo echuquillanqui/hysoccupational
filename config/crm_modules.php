@@ -64,8 +64,11 @@ return [
         'planned' => [],
     ],
     'seguridad' => [
-        'label' => 'Seguridad ocupacional',
-        'icon' => 'fa-helmet-safety',
-        'planned' => ['Checklist preuso de ambulancia', 'Órdenes de trabajo', 'IPERC continuo', 'Capacitaciones y registro de asistencia'],
+        'label' => 'Seguridad',
+        'icon' => 'fa-shield-halved',
+        'links' => [
+            ['security.index', null, 'Respaldos del sistema'],
+        ],
+        'planned' => [],
     ],
 ];

@@ -53,7 +53,9 @@
             <nav id="crm-nav" class="d-grid gap-2 mb-3" aria-label="Navegación principal">
                 @foreach (config('crm_modules') as $key => $module)
                     @php
-                        $links = array_values(array_filter($module['links'] ?? [], fn ($link) => $link[1] === null || auth()->user()->hasAnyPermission(...(array) $link[1])));
+                        $links = array_values(array_filter($module['links'] ?? [], fn ($link) =>
+                            ($key !== 'seguridad' || auth()->user()->is_system_admin)
+                            && ($link[1] === null || auth()->user()->hasAnyPermission(...(array) $link[1]))));
                         $admin = auth()->user()->is_system_admin;
                         $moduleLabel = $admin ? $module['label'] : ($module['user_label'] ?? $module['label']);
                         $active = collect($links)->contains(fn ($link) => request()->routeIs($link[0])

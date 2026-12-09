@@ -18,6 +18,7 @@ use App\Http\Controllers\PatientController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PharmacyController;
 use App\Http\Controllers\SupportManagementController;
+use App\Http\Controllers\SecurityBackupController;
 use App\Http\Controllers\ValuationController;
 use App\Http\Controllers\WorkSiteController;
 use App\Http\Middleware\RequirePermission;
@@ -208,6 +209,14 @@ Route::middleware('auth')->prefix('mi-perfil')->name('profile.')->group(function
 Route::middleware(['auth', RequireSystemAdmin::class])->prefix('administracion/auditoria')->name('audit.')->group(function () {
     Route::get('/', [AuditController::class, 'index'])->name('index');
     Route::get('{auditLog}', [AuditController::class, 'show'])->name('show');
+});
+
+Route::middleware(['auth', RequireSystemAdmin::class])->prefix('seguridad')->name('security.')->group(function () {
+    Route::get('/', [SecurityBackupController::class, 'index'])->name('index');
+    Route::put('programacion', [SecurityBackupController::class, 'update'])->name('schedule.update');
+    Route::post('respaldos/{type}', [SecurityBackupController::class, 'create'])->whereIn('type', ['database', 'files'])->name('backups.create');
+    Route::get('respaldos/{type}/{frequency}/{file}', [SecurityBackupController::class, 'download'])
+        ->whereIn('type', ['database', 'files'])->where('frequency', '[a-z]+')->where('file', '[A-Za-z0-9_.-]+\.zip')->name('backups.download');
 });
 
 Route::get('/home', [HomeController::class, 'index'])->name('home');
