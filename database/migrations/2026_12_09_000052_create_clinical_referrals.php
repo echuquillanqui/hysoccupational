@@ -21,7 +21,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('heart_rate')->nullable();
             $table->unsignedSmallInteger('respiratory_rate')->nullable();
             $table->decimal('temperature', 4, 1)->nullable();
-            $table->unsignedTinyInteger('oxygen_saturation')->nullable();
+            $table->decimal('oxygen_saturation', 5, 2)->nullable();
             $table->text('physical_exam')->nullable();
             $table->text('diagnoses');
             $table->text('treatment')->nullable();

@@ -435,7 +435,7 @@ class ClinicalHistoryController extends Controller
             'heart_rate' => ['nullable', 'integer', 'between:1,300'],
             'respiratory_rate' => ['nullable', 'integer', 'between:1,100'],
             'temperature' => ['nullable', 'numeric', 'between:25,45'],
-            'oxygen_saturation' => ['nullable', 'integer', 'between:1,100'],
+            'oxygen_saturation' => ['nullable', 'decimal:0,2', 'between:1,100'],
             'physical_exam' => ['nullable', 'string', 'max:5000'],
             'diagnoses' => ['required', 'string', 'max:5000'],
             'treatment' => ['nullable', 'string', 'max:5000'],

@@ -54,7 +54,7 @@
                 </div>
                 <div class="col-6 col-md">
                     <label class="form-label" for="referral-oxygen">Sat. O₂ (%)</label>
-                    <input class="form-control" id="referral-oxygen" type="number" name="oxygen_saturation" min="1" max="100" value="{{ $field('oxygen_saturation') }}">
+                    <input class="form-control" id="referral-oxygen" type="number" name="oxygen_saturation" min="1" max="100" step="0.01" value="{{ $field('oxygen_saturation') }}">
                 </div>
 
                 <div class="col-12">

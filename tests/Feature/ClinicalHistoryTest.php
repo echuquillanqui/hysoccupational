@@ -159,7 +159,7 @@ class ClinicalHistoryTest extends TestCase
             'referred_on' => today('America/Lima')->toDateString(), 'destination' => 'Hospital de referencia',
             'specialty' => 'Medicina interna', 'anamnesis' => 'Paciente con cuadro clínico persistente.',
             'medical_background' => 'Antecedente consignado.', 'blood_pressure' => '120/80',
-            'heart_rate' => 79, 'respiratory_rate' => 18, 'temperature' => '36.5', 'oxygen_saturation' => 97,
+            'heart_rate' => 79, 'respiratory_rate' => 18, 'temperature' => '36.5', 'oxygen_saturation' => '97.50',
             'physical_exam' => 'Paciente hemodinámicamente estable.', 'diagnoses' => 'A00.0 · Diagnóstico de prueba',
             'treatment' => 'Tratamiento inicial.', 'requested_service' => 'Evaluación por especialista.',
             'receiving_doctor' => 'Médico receptor',
@@ -168,7 +168,7 @@ class ClinicalHistoryTest extends TestCase
         $this->put($referralSave, $referralData)->assertRedirect($referralTab)->assertSessionHasNoErrors();
         $this->assertDatabaseHas('clinical_referrals', [
             'attention_order_id' => $order, 'destination' => 'Hospital de referencia',
-            'requested_service' => 'Evaluación por especialista.', 'medical_stamp_path' => $stampPath,
+            'requested_service' => 'Evaluación por especialista.', 'oxygen_saturation' => 97.50, 'medical_stamp_path' => $stampPath,
         ]);
         $this->get($referralTab)->assertOk()->assertSee('Vista previa')->assertSee('Hoja de referencia REF-000001')
             ->assertSee('data-bs-target="#clinical-pdf-preview"', false);
