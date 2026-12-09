@@ -61,7 +61,7 @@ class AttentionOrderTest extends TestCase
             ->assertOk()->assertJsonPath('name', 'Mi Contrata');
         $this->get(route('contractors.index'))->assertOk()->assertSee('Mi Contrata');
         $this->get($next)->assertOk()->assertSee('value="Mi Contrata"', false);
-        $data = ['site_id' => $site->id, 'patient_id' => $patient->id, 'affiliation' => 'contractor', 'job_title' => 'Operador de mina', 'work_area' => 'Superficie'];
+        $data = ['site_id' => $site->id, 'patient_id' => $patient->id, 'care_type' => 'emergency', 'affiliation' => 'contractor', 'job_title' => 'Operador de mina', 'work_area' => 'Superficie'];
         $this->post(route('attention-orders.store'), $data)->assertSessionHasErrors('contractor');
         $this->post(route('attention-orders.store'), $data + ['contractor' => 'Mi Contrata'])->assertRedirect()->assertSessionHasNoErrors();
         $this->post(route('attention-orders.store'), array_replace($data, ['affiliation' => 'kolpa']))
@@ -83,7 +83,9 @@ class AttentionOrderTest extends TestCase
         $this->assertDatabaseHas('attention_orders', ['patient_id' => $patient->id, 'work_area_id' => $area->id]);
         $this->get($next)->assertOk()->assertSee('Mi Contrata')->assertSee('Operador de mina');
         $this->get(route('patients.create'))->assertOk()->assertSee('Operador de mina')->assertSee('Superficie');
-        $this->get(route('attention-orders.index'))->assertOk()->assertSee('OA-000003');
+        $this->get(route('attention-orders.index'))->assertOk()->assertSee('OA-000003')->assertSee('EMERGENCIA')->assertSee('Tipo de atención');
+        $this->get(route('attention-orders.index',['type'=>'accident']))->assertOk()->assertDontSee('OA-000003');
+        $this->get(route('attention-orders.export',['type'=>'emergency','period'=>'all']))->assertOk()->assertDownload('ordenes-atencion.xlsx');
         $this->get(route('attention-orders.show', 1))->assertOk()->assertSee('CONTRATA · Mi Contrata')->assertSee('Superficie');
 
         $viewer = User::factory()->create(['role_id' => Role::create([
@@ -97,9 +99,9 @@ class AttentionOrderTest extends TestCase
 
         $this->actingAs($admin)->get(route('attention-orders.edit', 1))->assertOk()
             ->assertSee('Editar orden OA-000001')->assertSee('value="Superficie"', false);
-        $this->put(route('attention-orders.update', 1), ['site_id' => $site->id, 'affiliation' => 'kolpa', 'reason' => 'Motivo actualizado'])
+        $this->put(route('attention-orders.update', 1), ['site_id' => $site->id, 'care_type' => 'urgency', 'affiliation' => 'kolpa', 'reason' => 'Motivo actualizado'])
             ->assertRedirect(route('attention-orders.show', 1));
-        $this->assertDatabaseHas('attention_orders', ['id' => 1, 'patient_id' => $patient->id, 'reason' => 'Motivo actualizado']);
+        $this->assertDatabaseHas('attention_orders', ['id' => 1, 'patient_id' => $patient->id, 'care_type' => 'urgency', 'reason' => 'Motivo actualizado']);
         $this->post(route('attention-orders.cancellation.request', 1), [
             'reason' => 'La orden fue registrada por duplicado y debe anularse.',
         ])->assertRedirect();

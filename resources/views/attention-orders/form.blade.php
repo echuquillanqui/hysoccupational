@@ -137,6 +137,7 @@
                     @if (!$record)<a class="btn btn-sm btn-outline-primary" href="{{ route('attention-orders.create') }}">Cambiar paciente</a>@endif
                 </div>
                 <div class="row g-3">
+                    <div class="col-md-6 col-xl"><label class="form-label" for="order-care-type">Tipo de atención *</label><select class="form-select" id="order-care-type" name="care_type" required><option value="">Seleccionar</option>@foreach(\App\Http\Controllers\AttentionOrderController::CARE_TYPES as $key=>$label)<option value="{{ $key }}" @selected(old('care_type',$record?->care_type)===$key)>{{ $label }}</option>@endforeach</select></div>
                     <div class="col-md-6 col-xl">
                         <label for="order-affiliation" class="form-label">Vínculo laboral *</label>
                         <select class="form-select" required id="order-affiliation" name="affiliation" x-model="affiliation">

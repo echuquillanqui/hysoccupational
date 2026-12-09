@@ -22,6 +22,14 @@
                 </select>
             </div>
         @endif
+        @foreach($extraFields ?? [] as $extraField)
+            <div>
+                <label class="form-label" for="{{ $extraField['id'] }}">{{ $extraField['label'] }}</label>
+                <select class="form-select" id="{{ $extraField['id'] }}" name="{{ $extraField['name'] }}">
+                    @foreach($extraField['options'] as $key => $description)<option value="{{ $key }}" @selected($extraField['value'] === $key)>{{ $description }}</option>@endforeach
+                </select>
+            </div>
+        @endforeach
         <div>
             <label for="filter-period" class="form-label fw-semibold">{{ $label ?? 'Filtrar por fecha' }}</label>
             <select class="form-select" name="period" id="filter-period" x-model="period">

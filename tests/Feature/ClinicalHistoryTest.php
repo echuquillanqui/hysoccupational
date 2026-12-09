@@ -42,7 +42,7 @@ class ClinicalHistoryTest extends TestCase
         ]);
         $patient->forceFill(['company_id' => $company->id, 'created_by' => $admin->id])->save();
         $this->actingAs($admin)->post(route('attention-orders.store'), [
-            'site_id' => $site->id, 'patient_id' => $patient->id, 'affiliation' => 'kolpa',
+            'site_id' => $site->id, 'patient_id' => $patient->id, 'care_type' => 'consultation', 'affiliation' => 'kolpa',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $order = DB::table('attention_orders')->sole()->id;
         $entry = ClinicalEntry::sole();

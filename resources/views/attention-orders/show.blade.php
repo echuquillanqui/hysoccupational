@@ -15,6 +15,7 @@
             <dl class="row mb-0">
                 <dt class="col-sm-4">Paciente</dt><dd class="col-sm-8">{{ $order->first_names }} {{ $order->last_names }}</dd>
                 <dt class="col-sm-4">Documento</dt><dd class="col-sm-8">{{ \App\Models\Patient::DOCUMENT_TYPES[$order->document_type] }} {{ $order->document_number }}</dd>
+                <dt class="col-sm-4">Tipo de atención</dt><dd class="col-sm-8"><span class="badge text-bg-info">{{ \App\Http\Controllers\AttentionOrderController::CARE_TYPES[$order->care_type] ?? $order->care_type }}</span></dd>
                 <dt class="col-sm-4">Vínculo</dt><dd class="col-sm-8">{{ $order->affiliation === 'kolpa' ? 'KOLPA' : 'CONTRATA · '.$order->contractor }}</dd>
                 <dt class="col-sm-4">Puesto de trabajo</dt><dd class="col-sm-8">{{ $order->job_title ?? '—' }}</dd>
                 <dt class="col-sm-4">Área de trabajo</dt><dd class="col-sm-8">{{ $order->work_area ?? '—' }}</dd>

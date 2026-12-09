@@ -12,18 +12,33 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class AttentionOrderController extends Controller
 {
+    public const CARE_TYPES = ['emergency'=>'EMERGENCIA','urgency'=>'URGENCIA','consultation'=>'CONSULTA','accident'=>'ACCIDENTE'];
+
     public function index(Request $request)
     {
         $site = WorkSite::current($request);
+        $type = $request->validate(['type'=>['nullable',Rule::in(array_keys(self::CARE_TYPES))]])['type'] ?? '';
         $dates = DateRange::fromRequest($request, 'date');
-        $orders = $site ? $dates->apply($this->orders($site->id), 'o.attention_date', dateOnly: true)
+        $orders = $site ? $dates->apply($this->orders($site->id)->when($type,fn($q)=>$q->where('o.care_type',$type)), 'o.attention_date', dateOnly: true)
             ->orderByDesc('o.attention_date')->orderByDesc('o.id')->paginate(20)->withQueryString() : null;
         $authorizations = $orders ? $this->activeAuthorizations($request, $orders->pluck('id')) : collect();
 
-        return view('attention-orders.index', compact('site', 'orders', 'dates', 'authorizations'));
+        return view('attention-orders.index', compact('site', 'orders', 'dates', 'authorizations', 'type'));
+    }
+
+    public function export(Request $request)
+    {
+        $site=WorkSite::current($request);abort_unless($site,403);
+        $type=$request->validate(['type'=>['nullable',Rule::in(array_keys(self::CARE_TYPES))]])['type']??'';
+        $rows=DateRange::fromRequest($request,'date')->apply($this->orders($site->id)->when($type,fn($q)=>$q->where('o.care_type',$type)),'o.attention_date',dateOnly:true)->orderByDesc('o.attention_date')->orderByDesc('o.id')->get();
+        $headers=['Orden','Paciente','Documento','Tipo de atención','Vínculo','Área','Puesto','Motivo','Fecha de atención','Registrado por','Fecha de registro'];
+        return response()->streamDownload(function()use($rows,$headers){$book=new Spreadsheet;try{$sheet=$book->getActiveSheet();$sheet->fromArray($headers);$sheet->getStyle('A1:K1')->getFont()->setBold(true);foreach($rows as$i=>$o)$sheet->fromArray([[sprintf('OA-%06d',$o->id),$o->last_names.', '.$o->first_names,$o->document_number,self::CARE_TYPES[$o->care_type]??$o->care_type,$o->affiliation==='kolpa'?'KOLPA':$o->contractor,$o->work_area,$o->job_title,$o->reason,$o->attention_date,$o->responsible,$o->created_at]],null,'A'.($i+2));$sheet->freezePane('A2');foreach(range(1,count($headers))as$i)$sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i))->setWidth(22);(new Xlsx($book))->save('php://output');}finally{$book->disconnectWorksheets();}},'ordenes-atencion.xlsx',['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     public function form(Request $request)
@@ -112,6 +127,7 @@ class AttentionOrderController extends Controller
                 ? ['required', 'integer', Rule::exists('patients', 'id')->where('site_id', $site->id)->where('active', true)]
                 : ['prohibited'],
             'attention_date' => ['prohibited'],
+            'care_type' => ['required', Rule::in(array_keys(self::CARE_TYPES))],
             'affiliation' => ['required', Rule::in(['kolpa', 'contractor'])],
             'contractor' => ['nullable', 'required_if:affiliation,contractor', 'string', 'max:180'],
             'job_title' => ['nullable', 'string', 'max:120'],
@@ -143,7 +159,7 @@ class AttentionOrderController extends Controller
             $fields = [
                 'affiliation' => $data['affiliation'], 'contractor_id' => $contractor?->id, 'job_position_id' => $job?->id,
                 'work_area_id' => $area?->id,
-                'reason' => $data['reason'] ?? null, 'updated_at' => now(),
+                'care_type' => $data['care_type'], 'reason' => $data['reason'] ?? null, 'updated_at' => now(),
             ];
             if ($order !== null) {
                 $this->editableOrder($site->id, $order)->update($fields);

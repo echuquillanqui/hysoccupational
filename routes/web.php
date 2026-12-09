@@ -73,6 +73,8 @@ Route::middleware(['auth', RequirePermission::class.':clinical-history.view'])
 
 Route::middleware(['auth', RequirePermission::class.':attention-orders.view'])->prefix('atenciones/ordenes')->name('attention-orders.')->group(function () {
     Route::get('/', [AttentionOrderController::class, 'index'])->name('index');
+    Route::get('exportar-excel', [AttentionOrderController::class, 'export'])
+        ->middleware(RequirePermission::class.':attention-orders.view')->name('export');
     Route::get('nueva', [AttentionOrderController::class, 'form'])->middleware(RequirePermission::class.':attention-orders.create')->name('create');
     Route::get('buscar-pacientes', [AttentionOrderController::class, 'search'])->middleware(RequirePermission::class.':attention-orders.create')->name('search');
     Route::post('catalogo-laboral', [AttentionOrderController::class, 'addCatalogItem'])->middleware(RequirePermission::class.':attention-orders.create,attention-orders.edit')->name('catalog.store');
