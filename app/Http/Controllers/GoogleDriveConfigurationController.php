@@ -63,15 +63,28 @@ class GoogleDriveConfigurationController extends Controller
 
     public function test(AuxiliaryExamStorage $storage)
     {
-        $setting = DriveSetting::query()->firstOrFail();
         try {
+            $setting = DriveSetting::query()->first();
+            if (!$setting || !$setting->credentials_path || !$setting->root_folder_id) {
+                return back()->withErrors(['drive' => 'Primero guarda el JSON de la cuenta de servicio y el ID de la carpeta principal.']);
+            }
             $name = $storage->testConnection();
             $setting->update(['last_tested_at' => now(), 'last_test_succeeded' => true, 'last_test_message' => "Conexión correcta con la carpeta: {$name}"]);
             return back()->with('status', 'Conexión correcta con Google Drive.');
         } catch (Throwable $exception) {
-            report($exception);
-            $setting->update(['last_tested_at' => now(), 'last_test_succeeded' => false, 'last_test_message' => 'No se pudo acceder. Verifica el JSON, el ID y que la carpeta esté compartida con la cuenta de servicio.']);
-            return back()->withErrors(['drive' => $setting->last_test_message]);
+            $message = str_contains($exception->getMessage(), 'storageQuotaExceeded')
+                ? 'La cuenta de servicio no tiene cuota para guardar archivos. Usa una Unidad compartida de Google Workspace.'
+                : (str_contains($exception->getMessage(), '403')
+                    ? 'Google Drive respondió 403. Comparte la carpeta como Editor con la cuenta de servicio o usa una Unidad compartida.'
+                    : 'No se pudo conectar. Verifica el JSON, el ID de carpeta y los permisos de Google Drive.');
+            try {
+                if (isset($setting) && $setting) {
+                    $setting->update(['last_tested_at' => now(), 'last_test_succeeded' => false, 'last_test_message' => $message]);
+                }
+            } catch (Throwable) {
+                // El mensaje al usuario no debe convertirse en un error 500 si falla el registro del diagnóstico.
+            }
+            return back()->withErrors(['drive' => $message]);
         }
     }
 }

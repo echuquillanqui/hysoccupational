@@ -103,5 +103,12 @@ class CompanyConfigurationTest extends TestCase
         $this->app->instance(AuxiliaryExamStorage::class, $storage);
         $this->post(route('configuration.google-drive.test'))->assertRedirect()->assertSessionHasNoErrors();
         $this->assertTrue($setting->fresh()->last_test_succeeded);
+
+        $failedStorage = \Mockery::mock(AuxiliaryExamStorage::class);
+        $failedStorage->shouldReceive('testConnection')->once()->andThrow(new \RuntimeException('403 storageQuotaExceeded'));
+        $this->app->instance(AuxiliaryExamStorage::class, $failedStorage);
+        $this->from(route('configuration.google-drive.edit'))->post(route('configuration.google-drive.test'))
+            ->assertRedirect(route('configuration.google-drive.edit'))->assertSessionHasErrors('drive');
+        $this->assertFalse($setting->fresh()->last_test_succeeded);
     }
 }
