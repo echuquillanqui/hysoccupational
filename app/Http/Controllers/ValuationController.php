@@ -122,7 +122,8 @@ class ValuationController extends Controller
         }
 
         if ($format) {
-            return (new ValuationReport)->download($format, $site, $tab, $status, $dates, $search, $summary, $query->cursor(), $medicationTotals, $contractorTotals);
+            return (new ValuationReport)->download($format, $site, $tab, $status, $dates, $search, $summary, $query->cursor(),
+                $medicationTotals, $contractorTotals, $contractor);
         }
         $rows = $query?->paginate(20)->withQueryString();
 

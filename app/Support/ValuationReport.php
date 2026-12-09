@@ -16,7 +16,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 class ValuationReport
 {
     public function download(string $format, Site $site, string $tab, string $status, DateRange $dates, string $search,
-        object $summary, LazyCollection $records, ?Collection $medicationTotals, ?Collection $contractorTotals)
+        object $summary, LazyCollection $records, ?Collection $medicationTotals, ?Collection $contractorTotals,
+        string $contractorFilter = '')
     {
         $medications = $tab === 'medicamentos';
         $title = 'Valorización de '.$tab;
@@ -72,6 +73,9 @@ class ValuationReport
             $row->affiliation === 'contractor' ? $row->contractor : null, $row->work_area, $row->job_position,
             $this->date($row->completed_at ?? $row->created_at), $row->completed_at ? 'Finalizada' : 'Pendiente',
         ]);
+        if ($medications && $contractorFilter === '') {
+            $rows = $rows->collect();
+        }
         $filename = 'valorizacion-'.$tab.'.'.$format;
         if ($format === 'pdf') {
             return Pdf::loadView('valuation.report', compact('title', 'scope', 'attentionTotals', 'headers', 'rows', 'moneyColumns',
@@ -81,10 +85,36 @@ class ValuationReport
         }
 
         return response()->streamDownload(function () use ($headers, $rows, $scope, $attentionTotals, $moneyColumns,
-            $medicationSummary, $medicationSummaryHeaders, $medicationSummaryNote, $contractorSummary) {
+            $medicationSummary, $medicationSummaryHeaders, $medicationSummaryNote, $contractorSummary, $medications, $contractorFilter) {
             $book = new Spreadsheet;
             try {
                 $book->getProperties()->setDescription(implode(' | ', array_map(fn ($entry) => implode(': ', $entry), $scope)));
+                if ($medications && $contractorFilter === '') {
+                    $groups = $rows->groupBy(fn ($row) => $row[2] === 'KOLPA' ? 'KOLPA' : ($row[3] ?: 'SIN CONTRATA'));
+                    $usedTitles = [];
+                    $firstSheet = true;
+                    foreach ($groups as $companyRows) {
+                        $sheet = $firstSheet ? $book->getActiveSheet() : $book->createSheet();
+                        $firstSheet = false;
+                        $title = $this->sheetTitle((string) $companyRows->first()[2] === 'KOLPA' ? 'KOLPA' : (string) $companyRows->first()[3], $usedTitles);
+                        $this->writeSheet($sheet->setTitle($title), $headers, $companyRows);
+                    }
+                    if ($groups->isEmpty()) {
+                        $book->getActiveSheet()->setTitle('SIN MOVIMIENTOS');
+                    }
+                    $global = $book->createSheet()->setTitle('GLOBAL');
+                    $lastRow = $this->writeSheet($global,
+                        ['Contrata', 'Unidades netas', 'Importe sin IGV (S/)', 'Movimientos sin costo'], $contractorSummary);
+                    $global->getColumnDimension('A')->setWidth(42);
+                    $global->getColumnDimension('B')->setWidth(20);
+                    $global->getColumnDimension('C')->setWidth(24);
+                    $global->getColumnDimension('D')->setWidth(24);
+                    $global->getStyle('C2:C'.$lastRow)->getNumberFormat()->setFormatCode('#,##0.00');
+                    $global->getStyle('A'.$lastRow.':D'.$lastRow)->getFont()->setBold(true);
+                    $book->setActiveSheetIndex(0);
+                    (new Xlsx($book))->save('php://output');
+                    return;
+                }
                 $detail = $book->getActiveSheet()->setTitle('Detalle');
                 $lastRow = $this->writeSheet($detail, $headers, $rows);
                 foreach ($moneyColumns as $column) {
@@ -152,5 +182,18 @@ class ValuationReport
     private function date(string $value): string
     {
         return Carbon::parse($value)->setTimezone('America/Lima')->format('d/m/Y H:i');
+    }
+
+    private function sheetTitle(string $name, array &$used): string
+    {
+        $base = mb_substr(trim(str_replace(['\\', '/', '?', '*', '[', ']', ':'], ' ', $name)) ?: 'SIN CONTRATA', 0, 31);
+        $title = $base;
+        $suffix = 2;
+        while (in_array(mb_strtolower($title), $used, true)) {
+            $tail = ' '.$suffix++;
+            $title = mb_substr($base, 0, 31 - mb_strlen($tail)).$tail;
+        }
+        $used[] = mb_strtolower($title);
+        return $title;
     }
 }
