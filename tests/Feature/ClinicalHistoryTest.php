@@ -78,7 +78,8 @@ class ClinicalHistoryTest extends TestCase
         $this->put(route('clinical-history.update', [$order, $entry]), array_replace($data, ['diagnosis' => 'Diagnóstico actualizado']))
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('clinical_entries', ['id' => $entry->id, 'diagnosis' => 'Diagnóstico actualizado', 'updated_by' => $admin->id]);
-        $this->get(route('clinical-history.index', $order))->assertOk()->assertSee('08:30')->assertDontSee('Nueva evolución');
+        $this->get(route('clinical-history.index', $order))->assertOk()->assertSee('08:30')->assertDontSee('Nueva evolución')
+            ->assertSee('N.° DE HCL: 12345678')->assertSee('TIPO DE ATENCIÓN: CONSULTA');
         $this->get(route('clinical-history.queue'))->assertOk()->assertSee('En curso')
             ->assertSee('Vista previa')->assertSee('data-pdf-preview', false)
             ->assertSee('modal-xl modal-dialog-centered', false)->assertDontSee('modal-fullscreen', false);

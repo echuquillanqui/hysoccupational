@@ -53,7 +53,7 @@
         </tr>
         <tr>
             <th scope="row">{{ \App\Models\Patient::DOCUMENT_TYPES[$patient->document_type] }}</th><td>{{ $order->document_number }}</td>
-            <th scope="row">H. clínica</th><td>{{ $patient->id }}</td>
+            <th scope="row">N.° de HCL</th><td>{{ $order->document_number }}</td>
         </tr>
         <tr><th scope="row">Diagnóstico</th><td colspan="3" class="notes">{{ $recipe->diagnosis ?: '—' }}</td></tr>
     </table>

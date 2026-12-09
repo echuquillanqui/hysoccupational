@@ -609,7 +609,7 @@ class ClinicalHistoryController extends Controller
             ->leftJoin('work_areas as a', 'a.id', '=', 'o.work_area_id')
             ->where('o.id', $order)->where('o.site_id', $site->id)->whereNull('o.deleted_at')
             ->when($lock, fn ($query) => $query->lockForUpdate())
-            ->first(['o.id', 'o.patient_id', 'o.completed_at', 'o.created_at', 'o.affiliation', 'p.first_names', 'p.last_names',
+            ->first(['o.id', 'o.patient_id', 'o.completed_at', 'o.created_at', 'o.affiliation', 'o.care_type', 'p.first_names', 'p.last_names',
                 'p.document_number', 'c.name as contractor', 'j.name as job_title', 'a.name as work_area']);
         abort_unless($record, 404);
 

@@ -12,7 +12,7 @@
         <div class="configuration-heading">
             <a class="configuration-back" href="{{ route('clinical-history.index', $order->id) }}"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i> Historia clínica</a>
             <h1 class="mb-1">{{ $entry->is_draft ? 'Editar historia clínica' : 'Editar evolución' }}</h1>
-            <p class="mb-0">{{ $order->first_names }} {{ $order->last_names }} · {{ sprintf('OA-%06d', $order->id) }}</p>
+            @include('clinical-history.patient-context')
         </div>
     </header>
     @include('access.feedback')

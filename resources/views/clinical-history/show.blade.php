@@ -6,7 +6,8 @@
         <div class="configuration-heading">
             <a class="configuration-back" href="{{ route('clinical-history.index', $order->id) }}"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i> Historia clínica</a>
             <h1 class="mb-1">Evolución clínica</h1>
-            <p class="mb-0">{{ $order->first_names }} {{ $order->last_names }} · {{ $entry->occurred_at->copy()->setTimezone('America/Lima')->format('d/m/Y H:i') }}</p>
+            @include('clinical-history.patient-context')
+            <p class="mb-0 mt-1">Evolución: {{ $entry->occurred_at->copy()->setTimezone('America/Lima')->format('d/m/Y H:i') }}</p>
         </div>
     </header>
     @include('access.feedback')

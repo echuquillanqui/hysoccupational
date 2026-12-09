@@ -6,7 +6,7 @@
         <div class="configuration-heading">
             <a class="configuration-back" href="{{ route('clinical-history.queue') }}"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i> Medicina</a>
             <h1 class="mb-1">Historia clínica</h1>
-            <p class="mb-0">{{ $order->first_names }} {{ $order->last_names }} · {{ $order->document_number }}</p>
+            @include('clinical-history.patient-context')
         </div>
     </header>
     @include('access.feedback')
