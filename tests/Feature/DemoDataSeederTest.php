@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Company;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
+use Database\Seeders\FirstAidKitSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -41,5 +42,22 @@ class DemoDataSeederTest extends TestCase
             'id' => $legacyMedication, 'description' => 'Paracetamol 500 mg', 'presentation' => 'Tableta',
         ]);
         $this->assertDatabaseHas('medications', ['description' => 'Paracetamol 1 g', 'presentation' => 'Tableta']);
+    }
+
+    public function test_first_aid_catalog_seeder_is_repeatable_and_preserves_existing_stock(): void
+    {
+        $company = Company::create(['ruc' => '20999999999', 'legal_name' => 'Empresa botiquines']);
+        $site = $company->sites()->create(['name' => 'Sede principal']);
+
+        $this->seed(FirstAidKitSeeder::class);
+        $product = DB::table('medications')->where('site_id', $site->id)->where('inventory_type', 'first_aid')
+            ->where('description', 'Agua oxigenada 60 mL')->sole();
+        DB::table('medications')->where('id', $product->id)->update(['stock' => 7, 'unit_cost' => 3.25]);
+        $this->seed(FirstAidKitSeeder::class);
+
+        $this->assertSame(20, DB::table('medications')->where('site_id', $site->id)->where('inventory_type', 'first_aid')->count());
+        $this->assertDatabaseHas('medications', [
+            'id' => $product->id, 'inventory_type' => 'first_aid', 'stock' => 7, 'unit_cost' => '3.25',
+        ]);
     }
 }
