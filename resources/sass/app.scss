@@ -38,6 +38,18 @@
 .audit-filter-select > .bootstrap-select > .dropdown-toggle { border-radius: .6rem; }
 .equipment-picker > .bootstrap-select { display: block; width: 100% !important; }
 .equipment-picker > .bootstrap-select > .dropdown-toggle { min-height: 2.6rem; border: 1px solid #b9cbd9; border-radius: .6rem; }
+.first-aid-product-search { width: 100%; max-width: 22rem; }
+.first-aid-materials-table { min-width: 46rem; }
+.first-aid-materials-table th,
+.first-aid-materials-table td { vertical-align: middle; }
+.first-aid-materials-table th:nth-child(2) { min-width: 18rem; }
+.first-aid-materials-table th:nth-child(3) { min-width: 9rem; }
+.first-aid-materials-table th:last-child { width: 11rem; min-width: 11rem; }
+@media (max-width: 767.98px) {
+    .first-aid-materials-header { align-items: stretch !important; }
+    .first-aid-product-search { max-width: none; }
+    .first-aid-submit .btn { width: 100%; }
+}
 .audit-filter-grid {
     display: grid;
     grid-template-columns: minmax(12rem, 1.25fr) repeat(3, minmax(10rem, 1fr)) repeat(2, minmax(9rem, .8fr)) auto;
