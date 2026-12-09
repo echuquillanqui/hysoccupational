@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 class AuxiliaryExamStorage
 {
@@ -24,10 +25,7 @@ class AuxiliaryExamStorage
         $parent = $this->rootFolderId();
         if (!$parent) throw new RuntimeException('Falta GOOGLE_DRIVE_ROOT_FOLDER_ID.');
         foreach (['Pacientes', $patientFolder, $date, $category] as $folder) $parent = $this->folder($token, $parent, $folder);
-        $created = Http::withToken($token)
-            ->attach('metadata', json_encode(['name' => $safeName, 'parents' => [$parent]], JSON_THROW_ON_ERROR), 'metadata.json', ['Content-Type' => 'application/json'])
-            ->attach('file', fopen($file->getRealPath(), 'rb'), $safeName, ['Content-Type' => $file->getMimeType()])
-            ->post('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id')->throw()->json();
+        $created = $this->upload($token, $parent, $safeName, $file->getMimeType() ?: 'application/octet-stream', $file->get());
         return ['disk' => 'google_drive', 'path' => $relative, 'drive_id' => $created['id']];
     }
 
@@ -43,14 +41,32 @@ class AuxiliaryExamStorage
 
     public function testConnection(): string
     {
-        $folder = Http::withToken($this->token())->get('https://www.googleapis.com/drive/v3/files/'.$this->rootFolderId(), [
+        $token = $this->token();
+        $folder = Http::withToken($token)->get('https://www.googleapis.com/drive/v3/files/'.$this->rootFolderId(), [
             'fields' => 'id,name,mimeType,trashed',
             'supportsAllDrives' => 'true',
         ])->throw()->json();
         if (($folder['mimeType'] ?? null) !== 'application/vnd.google-apps.folder' || ($folder['trashed'] ?? false)) {
             throw new RuntimeException('El ID configurado no corresponde a una carpeta activa.');
         }
+        $probe = $this->upload($token, $folder['id'], '.prueba-conexion-'.Str::ulid().'.txt', 'text/plain', 'Prueba de conexión');
+        Http::withToken($token)->delete('https://www.googleapis.com/drive/v3/files/'.$probe['id'].'?supportsAllDrives=true')->throw();
         return $folder['name'] ?? $folder['id'];
+    }
+
+    public function isGoogleDrive(): bool { return $this->usesGoogleDrive(); }
+
+    public function delete(array $stored): void
+    {
+        try {
+            if ($stored['disk'] === 'google_drive' && $stored['drive_id']) {
+                Http::withToken($this->token())->delete('https://www.googleapis.com/drive/v3/files/'.$stored['drive_id'].'?supportsAllDrives=true')->throw();
+            } elseif (!empty($stored['path'])) {
+                Storage::disk('local')->delete($stored['path']);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     private function token(): string
@@ -78,12 +94,22 @@ class AuxiliaryExamStorage
         $escaped = str_replace(["\\", "'"], ["\\\\", "\\'"], $name);
         $found = Http::withToken($token)->get('https://www.googleapis.com/drive/v3/files', [
             'q' => "name = '$escaped' and '$parent' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
-            'fields' => 'files(id)', 'pageSize' => 1,
+            'fields' => 'files(id)', 'pageSize' => 1, 'supportsAllDrives' => 'true', 'includeItemsFromAllDrives' => 'true',
         ])->throw()->json('files', []);
         if ($found) return $found[0]['id'];
-        return Http::withToken($token)->post('https://www.googleapis.com/drive/v3/files?fields=id', [
+        return Http::withToken($token)->post('https://www.googleapis.com/drive/v3/files?fields=id&supportsAllDrives=true', [
             'name' => $name, 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => [$parent],
         ])->throw()->json('id');
+    }
+
+    private function upload(string $token, string $parent, string $name, string $mimeType, string $contents): array
+    {
+        $boundary = 'drive_'.Str::random(32);
+        $metadata = json_encode(['name' => $name, 'parents' => [$parent]], JSON_THROW_ON_ERROR);
+        $body = "--{$boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{$metadata}\r\n"
+            ."--{$boundary}\r\nContent-Type: {$mimeType}\r\n\r\n{$contents}\r\n--{$boundary}--";
+        return Http::withToken($token)->withBody($body, 'multipart/related; boundary='.$boundary)
+            ->post('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id')->throw()->json();
     }
 
     private function usesGoogleDrive(): bool

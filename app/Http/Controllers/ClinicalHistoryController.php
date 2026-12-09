@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class ClinicalHistoryController extends Controller
 {
@@ -186,15 +187,31 @@ class ClinicalHistoryController extends Controller
         ], ['files.*.mimes' => 'Solo se permiten archivos PDF o imágenes JPG, PNG y WEBP.']);
         $patient = Patient::findOrFail($record->patient_id);
         $patientFolder = Str::slug($patient->document_number.'-'.$patient->last_names.'-'.$patient->first_names);
-        foreach ($data['files'] as $file) {
-            $stored = $storage->store($file, $patientFolder, $data['exam_date'], $data['category'] === 'laboratory' ? 'Laboratorio' : 'Radiologia');
-            DB::table('auxiliary_exam_files')->insert([
-                'patient_id' => $patient->id, 'attention_order_id' => $order, 'uploaded_by' => $request->user()->id,
-                'category' => $data['category'], 'exam_date' => $data['exam_date'], 'title' => $data['title'],
-                'original_name' => $file->getClientOriginalName(), 'mime_type' => $file->getMimeType(), 'size' => $file->getSize(),
-                'storage_disk' => $stored['disk'], 'storage_path' => $stored['path'], 'drive_file_id' => $stored['drive_id'],
-                'created_at' => now(), 'updated_at' => now(),
-            ]);
+        $storedFiles = [];
+        try {
+            if ($storage->isGoogleDrive()) $storage->testConnection();
+            DB::transaction(function () use ($data, $storage, $patientFolder, $patient, $order, $request, &$storedFiles) {
+                foreach ($data['files'] as $file) {
+                    $stored = $storage->store($file, $patientFolder, $data['exam_date'], $data['category'] === 'laboratory' ? 'Laboratorio' : 'Radiologia');
+                    $storedFiles[] = $stored;
+                    DB::table('auxiliary_exam_files')->insert([
+                        'patient_id' => $patient->id, 'attention_order_id' => $order, 'uploaded_by' => $request->user()->id,
+                        'category' => $data['category'], 'exam_date' => $data['exam_date'], 'title' => $data['title'],
+                        'original_name' => $file->getClientOriginalName(), 'mime_type' => $file->getMimeType(), 'size' => $file->getSize(),
+                        'storage_disk' => $stored['disk'], 'storage_path' => $stored['path'], 'drive_file_id' => $stored['drive_id'],
+                        'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+            });
+        } catch (Throwable $exception) {
+            foreach ($storedFiles as $stored) $storage->delete($stored);
+            report($exception);
+            $message = str_contains($exception->getMessage(), 'storageQuotaExceeded')
+                ? 'La cuenta de servicio no tiene espacio para archivos. Usa una Unidad compartida de Google Workspace o conecta una cuenta con almacenamiento.'
+                : (str_contains($exception->getMessage(), '403')
+                    ? 'Google Drive rechazó la carga. Comparte la carpeta como Editor con la cuenta de servicio y vuelve a probar la conexión en Configuración.'
+                    : 'No se pudo guardar el archivo en Google Drive. Revisa la conexión en Configuración e inténtalo nuevamente.');
+            throw ValidationException::withMessages(['files' => $message]);
         }
         return redirect()->route('clinical-history.index', ['order' => $order, 'tab' => 'auxiliares'])->with('status', count($data['files']).' resultado(s) auxiliar(es) subido(s).');
     }

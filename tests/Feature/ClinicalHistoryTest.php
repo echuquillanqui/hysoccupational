@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\Patient;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\AuxiliaryExamStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use Tests\TestCase;
+use RuntimeException;
 
 class ClinicalHistoryTest extends TestCase
 {
@@ -278,6 +280,17 @@ class ClinicalHistoryTest extends TestCase
             ->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->get(route('clinical-history.auxiliary-search', ['q' => 'Hemograma']))
             ->assertOk()->assertSee('Prueba, Paciente')->assertSee('resultado.png')->assertSee('fa-eye', false);
+        $drive = \Mockery::mock(AuxiliaryExamStorage::class);
+        $drive->shouldReceive('isGoogleDrive')->once()->andReturnTrue();
+        $drive->shouldReceive('testConnection')->once()->andThrow(new RuntimeException('403 storageQuotaExceeded'));
+        $drive->shouldNotReceive('store');
+        $this->app->instance(AuxiliaryExamStorage::class, $drive);
+        $this->from(route('clinical-history.index', ['order' => $order, 'tab' => 'auxiliares']))
+            ->post(route('clinical-history.auxiliary-exams.store', $order), [
+                'category' => 'radiology', 'exam_date' => today('America/Lima')->toDateString(), 'title' => 'Radiografía',
+                'files' => [UploadedFile::fake()->image('radiografia.jpg')],
+            ])->assertRedirect()->assertSessionHasErrors('files');
+        $this->assertDatabaseCount('auxiliary_exam_files', 2);
         $this->post(route('clinical-history.complete', $order))->assertRedirect(route('clinical-history.queue'));
         $this->get(route('valuation.index', [
             'tab' => 'atenciones', 'status' => 'finalizadas', 'period' => 'date', 'date' => today('America/Lima')->toDateString(),
