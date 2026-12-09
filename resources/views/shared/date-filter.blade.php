@@ -43,6 +43,11 @@
             <input class="form-control" type="date" name="date" id="filter-date" :disabled="period !== 'date'"
                 :required="period === 'date'" value="{{ $dates->parameters()['date'] ?? '' }}">
         </div>
+        <div class="crm-filter-date" x-show="period === 'calendar_month'" x-cloak>
+            <label class="form-label" for="filter-month">Mes</label>
+            <input class="form-control" type="month" name="month" id="filter-month" :disabled="period !== 'calendar_month'"
+                :required="period === 'calendar_month'" value="{{ $dates->parameters()['month'] ?? '' }}">
+        </div>
         <div class="crm-filter-date" x-show="period === 'custom'" x-cloak>
             <label class="form-label" for="filter-from">Desde</label>
             <input class="form-control" type="date" name="from" id="filter-from" :disabled="period !== 'custom'"

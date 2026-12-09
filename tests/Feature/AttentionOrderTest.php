@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class AttentionOrderTest extends TestCase
@@ -85,7 +86,18 @@ class AttentionOrderTest extends TestCase
         $this->get(route('patients.create'))->assertOk()->assertSee('Operador de mina')->assertSee('Superficie');
         $this->get(route('attention-orders.index'))->assertOk()->assertSee('OA-000003')->assertSee('EMERGENCIA')->assertSee('Tipo de atención');
         $this->get(route('attention-orders.index',['type'=>'accident']))->assertOk()->assertDontSee('OA-000003');
-        $this->get(route('attention-orders.export',['type'=>'emergency','period'=>'all']))->assertOk()->assertDownload('ordenes-atencion.xlsx');
+        $this->get(route('attention-orders.export',['type'=>'emergency','period'=>'date','date'=>'2026-12-03']))
+            ->assertOk()->assertDownload('ordenes-atencion.xlsx');
+        $export = $this->get(route('attention-orders.export', ['period' => 'calendar_month', 'month' => '2026-12']))
+            ->assertOk()->assertDownload('ordenes-atencion.xlsx');
+        $file = tempnam(sys_get_temp_dir(), 'orders-export-');
+        file_put_contents($file, $export->streamedContent());
+        $workbook = IOFactory::load($file);
+        $this->assertSame(['EMERGENCIA', 'URGENCIA', 'CONSULTA', 'ACCIDENTE', 'GLOBAL'], $workbook->getSheetNames());
+        $this->assertSame('TOTAL GENERAL', $workbook->getSheetByName('GLOBAL')->getCell('A9')->getValue());
+        $this->assertSame(3, $workbook->getSheetByName('GLOBAL')->getCell('B9')->getValue());
+        $workbook->disconnectWorksheets();
+        unlink($file);
         $this->get(route('attention-orders.show', 1))->assertOk()->assertSee('CONTRATA · Mi Contrata')->assertSee('Superficie');
 
         $viewer = User::factory()->create(['role_id' => Role::create([

@@ -8,6 +8,7 @@ use App\Models\ClinicalEntry;
 use App\Support\LaborCatalog;
 use App\Support\WorkSite;
 use App\Support\DateRange;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -34,11 +35,71 @@ class AttentionOrderController extends Controller
 
     public function export(Request $request)
     {
-        $site=WorkSite::current($request);abort_unless($site,403);
-        $type=$request->validate(['type'=>['nullable',Rule::in(array_keys(self::CARE_TYPES))]])['type']??'';
-        $rows=DateRange::fromRequest($request,'date')->apply($this->orders($site->id)->when($type,fn($q)=>$q->where('o.care_type',$type)),'o.attention_date',dateOnly:true)->orderByDesc('o.attention_date')->orderByDesc('o.id')->get();
-        $headers=['Orden','Paciente','Documento','Tipo de atención','Vínculo','Área','Puesto','Motivo','Fecha de atención','Registrado por','Fecha de registro'];
-        return response()->streamDownload(function()use($rows,$headers){$book=new Spreadsheet;try{$sheet=$book->getActiveSheet();$sheet->fromArray($headers);$sheet->getStyle('A1:K1')->getFont()->setBold(true);foreach($rows as$i=>$o)$sheet->fromArray([[sprintf('OA-%06d',$o->id),$o->last_names.', '.$o->first_names,$o->document_number,self::CARE_TYPES[$o->care_type]??$o->care_type,$o->affiliation==='kolpa'?'KOLPA':$o->contractor,$o->work_area,$o->job_title,$o->reason,$o->attention_date,$o->responsible,$o->created_at]],null,'A'.($i+2));$sheet->freezePane('A2');foreach(range(1,count($headers))as$i)$sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i))->setWidth(22);(new Xlsx($book))->save('php://output');}finally{$book->disconnectWorksheets();}},'ordenes-atencion.xlsx',['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+        $site = WorkSite::current($request);
+        abort_unless($site, 403);
+        $type = $request->validate(['type' => ['nullable', Rule::in(array_keys(self::CARE_TYPES))]])['type'] ?? '';
+        $dates = DateRange::fromRequest($request, 'date');
+        $rows = $dates->apply($this->orders($site->id)->when($type, fn ($query) => $query->where('o.care_type', $type)),
+            'o.attention_date', dateOnly: true)->orderByDesc('o.attention_date')->orderByDesc('o.id')->get();
+
+        return response()->streamDownload(function () use ($rows, $type, $dates) {
+            $book = new Spreadsheet;
+            try {
+                if ($type !== '') {
+                    $this->writeOrdersSheet($book->getActiveSheet(), self::CARE_TYPES[$type], $rows);
+                } else {
+                    foreach (array_keys(self::CARE_TYPES) as $index => $careType) {
+                        $sheet = $index === 0 ? $book->getActiveSheet() : $book->createSheet();
+                        $this->writeOrdersSheet($sheet, self::CARE_TYPES[$careType], $rows->where('care_type', $careType)->values());
+                    }
+                    $summary = $book->createSheet();
+                    $summary->setTitle('GLOBAL');
+                    $summary->fromArray([['RESUMEN GLOBAL'], ['Periodo', $this->exportPeriod($dates)], [], ['Tipo de atención', 'Total']]);
+                    foreach (self::CARE_TYPES as $careType => $label) {
+                        $summary->fromArray([[$label, $rows->where('care_type', $careType)->count()]], null, 'A'.($summary->getHighestRow() + 1));
+                    }
+                    $summary->fromArray([['TOTAL GENERAL', $rows->count()]], null, 'A'.($summary->getHighestRow() + 1));
+                    $summary->getStyle('A1:B1')->getFont()->setBold(true);
+                    $summary->getStyle('A4:B4')->getFont()->setBold(true);
+                    $summary->getStyle('A'.$summary->getHighestRow().':B'.$summary->getHighestRow())->getFont()->setBold(true);
+                    $summary->getColumnDimension('A')->setWidth(28);
+                    $summary->getColumnDimension('B')->setWidth(18);
+                }
+                $book->setActiveSheetIndex(0);
+                (new Xlsx($book))->save('php://output');
+            } finally {
+                $book->disconnectWorksheets();
+            }
+        }, 'ordenes-atencion.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    private function writeOrdersSheet($sheet, string $title, $rows): void
+    {
+        $headers = ['Orden', 'Paciente', 'Documento', 'Tipo de atención', 'Vínculo', 'Área', 'Puesto', 'Motivo', 'Fecha de atención', 'Registrado por', 'Fecha de registro'];
+        $sheet->setTitle($title);
+        $sheet->fromArray($headers);
+        $sheet->getStyle('A1:K1')->getFont()->setBold(true);
+        foreach ($rows as $index => $order) {
+            $sheet->fromArray([[
+                sprintf('OA-%06d', $order->id), $order->last_names.', '.$order->first_names, $order->document_number,
+                self::CARE_TYPES[$order->care_type] ?? $order->care_type, $order->affiliation === 'kolpa' ? 'KOLPA' : $order->contractor,
+                $order->work_area, $order->job_title, $order->reason,
+                CarbonImmutable::parse($order->attention_date)->format('d/m/Y'), $order->responsible,
+                CarbonImmutable::parse($order->created_at, 'UTC')->setTimezone('America/Lima')->format('d/m/Y H:i'),
+            ]], null, 'A'.($index + 2));
+        }
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter('A1:K'.max(1, $sheet->getHighestRow()));
+        foreach (range(1, count($headers)) as $column) {
+            $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($column))->setWidth(22);
+        }
+    }
+
+    private function exportPeriod(DateRange $dates): string
+    {
+        return $dates->from
+            ? ($dates->from->equalTo($dates->to) ? $dates->from->format('d/m/Y') : $dates->from->format('d/m/Y').' - '.$dates->to->format('d/m/Y'))
+            : 'Todas las fechas';
     }
 
     public function form(Request $request)

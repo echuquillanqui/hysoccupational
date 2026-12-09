@@ -11,7 +11,8 @@ class DateRange
 {
     public const PERIODS = [
         'all' => 'Todas las fechas', 'date' => 'Fecha exacta', 'week' => 'Esta semana',
-        'fortnight' => 'Esta quincena', 'month' => 'Este mes', 'custom' => 'Rango personalizado',
+        'fortnight' => 'Esta quincena', 'month' => 'Este mes', 'calendar_month' => 'Mes específico',
+        'custom' => 'Rango personalizado',
     ];
 
     private function __construct(
@@ -38,6 +39,7 @@ class DateRange
         $data = validator($query, [
             'period' => ['nullable', Rule::in(array_keys(self::PERIODS))],
             'date' => ['exclude_unless:period,date', 'required', 'date_format:Y-m-d'],
+            'month' => ['exclude_unless:period,calendar_month', 'required', 'date_format:Y-m'],
             'from' => ['exclude_unless:period,custom', 'required', 'date_format:Y-m-d'],
             'to' => ['exclude_unless:period,custom', 'required', 'date_format:Y-m-d', 'after_or_equal:from'],
         ], ['to.after_or_equal' => 'La fecha final debe ser igual o posterior a la inicial.'],
@@ -48,6 +50,10 @@ class DateRange
             'week' => [$today->startOfWeek(), $today->endOfWeek()],
             'fortnight' => $today->day <= 15 ? [$today->startOfMonth(), $today->setDay(15)] : [$today->setDay(16), $today->endOfMonth()],
             'month' => [$today->startOfMonth(), $today->endOfMonth()],
+            'calendar_month' => [
+                $month = CarbonImmutable::createFromFormat('!Y-m', $data['month'], 'America/Lima')->startOfMonth(),
+                $month->endOfMonth(),
+            ],
             'custom' => [CarbonImmutable::parse($data['from'], 'America/Lima'), CarbonImmutable::parse($data['to'], 'America/Lima')],
             default => [null, null],
         };
@@ -73,6 +79,7 @@ class DateRange
         return match ($this->period) {
             'all' => [],
             'date' => ['period' => 'date', 'date' => $this->from->toDateString()],
+            'calendar_month' => ['period' => 'calendar_month', 'month' => $this->from->format('Y-m')],
             'custom' => ['period' => 'custom', 'from' => $this->from->toDateString(), 'to' => $this->to->toDateString()],
             default => ['period' => $this->period],
         };
