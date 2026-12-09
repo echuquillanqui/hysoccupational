@@ -185,6 +185,8 @@ class LogisticsTest extends TestCase
         $this->assertStringStartsWith('BOT-', $item->code);
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'botiquines']))
             ->assertOk()->assertSee('implementación de botiquines')->assertSee('Gasa estéril 10x10 cm');
+        $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'botiquines', 'botiquin_view' => 'implementar']))
+            ->assertOk()->assertSee('Nueva implementación de botiquín')->assertSee('Gasa estéril 10x10 cm');
         $contractor = DB::table('contractors')->insertGetId([
             'company_id' => $company->id, 'name' => 'Contrata botiquín', 'normalized_name' => 'contrata botiquin',
         ]);

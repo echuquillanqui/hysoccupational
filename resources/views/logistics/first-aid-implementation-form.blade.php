@@ -43,7 +43,7 @@
                             <td><span class="badge {{ $product->stock > 0 ? 'text-bg-light border' : 'text-bg-danger' }}">{{ $product->stock }}</span></td>
                             <td>
                                 <input type="hidden" name="items[{{ $index }}][medication_id]" value="{{ $product->id }}" :disabled="!selected[{{ $product->id }}]">
-                                <input class="form-control" name="items[{{ $index }}][quantity]" type="number" min="1" max="{{ $product->stock }}" value="{{ old('items.'.$index.'.quantity, 1) }}" :disabled="!selected[{{ $product->id }}] || {{ $product->stock < 1 ? 'true' : 'false' }}" :required="selected[{{ $product->id }}]">
+                                <input class="form-control" name="items[{{ $index }}][quantity]" type="number" min="1" max="{{ $product->stock }}" value="{{ old('items.'.$index.'.quantity', 1) }}" :disabled="!selected[{{ $product->id }}]" :required="selected[{{ $product->id }}]">
                             </td>
                         </tr>
                     @empty
