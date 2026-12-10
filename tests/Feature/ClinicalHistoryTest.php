@@ -81,7 +81,7 @@ class ClinicalHistoryTest extends TestCase
         $this->get(route('clinical-history.index', $order))->assertOk()->assertSee('08:30')->assertDontSee('Nueva evolución')
             ->assertSee('N.° DE HCL: 12345678')->assertSee('TIPO DE ATENCIÓN: CONSULTA');
         $this->get(route('clinical-history.queue'))->assertOk()->assertSee('En curso')
-            ->assertSee('Vista previa')->assertSee('data-pdf-preview', false)
+            ->assertSee('Vista previa')->assertSee('data-pdf-tabs', false)
             ->assertSee('modal-xl modal-dialog-centered', false)->assertDontSee('modal-fullscreen', false);
         $today = today('America/Lima')->toDateString();
         $this->get(route('clinical-history.queue', ['period' => 'date', 'date' => $today]))
@@ -336,6 +336,15 @@ class ClinicalHistoryTest extends TestCase
             ])->assertRedirect()->assertSessionHasErrors('files');
         $this->assertDatabaseCount('auxiliary_exam_files', 2);
         $this->post(route('clinical-history.complete', $order))->assertRedirect(route('clinical-history.queue'));
+        $this->get(route('clinical-history.queue', ['status' => 'completed']))->assertOk()
+            ->assertSee(route('clinical-history.documents', $order))->assertSee('data-pdf-tabs', false);
+        $this->getJson(route('clinical-history.documents', $order))->assertOk()
+            ->assertJsonCount(5, 'documents')
+            ->assertJsonPath('documents.0.label', 'Historia clínica')
+            ->assertJsonPath('documents.1.label', 'Receta RM-000001')
+            ->assertJsonPath('documents.2.label', 'Descanso médico')
+            ->assertJsonPath('documents.3.label', 'Dieta')
+            ->assertJsonPath('documents.4.label', 'Referencia');
         $this->get(route('valuation.index', [
             'tab' => 'atenciones', 'status' => 'finalizadas', 'period' => 'date', 'date' => today('America/Lima')->toDateString(),
         ]))->assertOk()->assertSee('OA-000001')->assertSee('S/ 8.25')->assertSee('1 movimientos sin costo');

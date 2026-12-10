@@ -58,6 +58,7 @@ Route::middleware(['auth', RequirePermission::class.':clinical-history.view'])
     ->name('clinical-history.')->group(function () {
         Route::get('/', [ClinicalHistoryController::class, 'index'])->name('index');
         Route::get('pdf', [ClinicalHistoryController::class, 'pdf'])->name('pdf');
+        Route::get('documentos', [ClinicalHistoryController::class, 'documents'])->name('documents');
         Route::post('recetas', [ClinicalHistoryController::class, 'savePrescription'])
             ->middleware(RequirePermission::class.':clinical-history.edit')->name('prescriptions.store');
         Route::get('recetas/{prescription}/pdf', [ClinicalHistoryController::class, 'prescriptionPdf'])

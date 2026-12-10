@@ -24,18 +24,54 @@ if (clinicalPreview) {
     const frame = clinicalPreview.querySelector('[data-pdf-frame]');
     const printLink = clinicalPreview.querySelector('[data-pdf-open]');
     const downloadLink = clinicalPreview.querySelector('[data-pdf-save]');
-    clinicalPreview.addEventListener('show.bs.modal', ({ relatedTarget }) => {
+    const tabs = clinicalPreview.querySelector('[data-pdf-tabs-nav]');
+    const showDocument = (documentItem, title = documentItem.label) => {
+        clinicalPreview.querySelector('.modal-title').textContent = title;
+        frame.src = documentItem.preview;
+        printLink.href = documentItem.preview;
+        downloadLink.href = documentItem.download;
+    };
+    clinicalPreview.addEventListener('show.bs.modal', async ({ relatedTarget }) => {
         const pdf = relatedTarget?.dataset;
-        if (!pdf?.pdfPreview) return;
-        clinicalPreview.querySelector('.modal-title').textContent = pdf.pdfTitle;
-        frame.src = pdf.pdfPreview;
-        printLink.href = pdf.pdfPreview;
-        downloadLink.href = pdf.pdfDownload;
+        tabs.replaceChildren();
+        tabs.hidden = true;
+        if (pdf?.pdfTabs) {
+            clinicalPreview.querySelector('.modal-title').textContent = 'Cargando documentos…';
+            frame.removeAttribute('src');
+            printLink.removeAttribute('href');
+            downloadLink.removeAttribute('href');
+            try {
+                const response = await fetch(pdf.pdfTabs, { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error('No se pudieron cargar los documentos.');
+                const documents = (await response.json()).documents ?? [];
+                tabs.hidden = documents.length < 2;
+                documents.forEach((documentItem, index) => {
+                    const button = window.document.createElement('button');
+                    button.type = 'button';
+                    button.className = `nav-link text-nowrap ${index === 0 ? 'active' : ''}`;
+                    button.textContent = documentItem.label;
+                    button.addEventListener('click', () => {
+                        tabs.querySelectorAll('.nav-link').forEach(tab => tab.classList.remove('active'));
+                        button.classList.add('active');
+                        showDocument(documentItem, `${documentItem.label} · ${pdf.pdfTitle.replace('Documentos clínicos · ', '')}`);
+                    });
+                    tabs.append(button);
+                });
+                if (documents[0]) showDocument(documents[0], `${documents[0].label} · ${pdf.pdfTitle.replace('Documentos clínicos · ', '')}`);
+            } catch (error) {
+                clinicalPreview.querySelector('.modal-title').textContent = 'No se pudo abrir la vista previa';
+                toastr.error(error.message);
+            }
+            return;
+        }
+        if (pdf?.pdfPreview) showDocument({ preview: pdf.pdfPreview, download: pdf.pdfDownload }, pdf.pdfTitle);
     });
     clinicalPreview.addEventListener('hidden.bs.modal', () => {
         frame.removeAttribute('src');
         printLink.removeAttribute('href');
         downloadLink.removeAttribute('href');
+        tabs.replaceChildren();
+        tabs.hidden = true;
     });
 }
 

@@ -13,6 +13,7 @@
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
+            <nav class="nav nav-tabs px-3 pt-2 flex-nowrap overflow-x-auto" aria-label="Documentos disponibles" data-pdf-tabs-nav hidden></nav>
             <div class="modal-body p-0">
                 <iframe class="d-block w-100 border-0" style="height: min(70vh, 760px)"
                     title="Vista previa del archivo" data-pdf-frame></iframe>

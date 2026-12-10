@@ -53,7 +53,7 @@
                                     <i class="fa-solid {{ $canEdit ? 'fa-pen' : 'fa-notes-medical' }} me-1" aria-hidden="true"></i> {{ $canEdit ? 'Editar' : 'Ver historia' }}
                                 </a>
                                 @if ($order->evolution_count)
-                                    @include('clinical-history.print-button', ['orderId' => $order->id])
+                                    @include('clinical-history.print-button', ['orderId' => $order->id, 'allDocuments' => true])
                                 @endif
                                 </div>
                             </td>

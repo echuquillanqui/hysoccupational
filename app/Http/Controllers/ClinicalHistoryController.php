@@ -341,6 +341,37 @@ class ClinicalHistoryController extends Controller
         return $response->header('Cache-Control', 'private, no-store')->header('X-Frame-Options', 'SAMEORIGIN');
     }
 
+    public function documents(Request $request, int $order)
+    {
+        $this->order($request, $order);
+        $documents = collect();
+        if ($this->entries($order)->where('is_draft', false)->exists()) {
+            $documents->push([
+                'label' => 'Historia clínica',
+                'preview' => route('clinical-history.pdf', ['order' => $order, 'preview' => 1]),
+                'download' => route('clinical-history.pdf', $order),
+            ]);
+        }
+        DB::table('prescriptions')->where('attention_order_id', $order)->orderBy('id')->get(['id'])->each(function ($prescription) use ($documents, $order) {
+            $documents->push([
+                'label' => sprintf('Receta RM-%06d', $prescription->id),
+                'preview' => route('clinical-history.prescriptions.pdf', ['order' => $order, 'prescription' => $prescription->id, 'preview' => 1]),
+                'download' => route('clinical-history.prescriptions.pdf', [$order, $prescription->id]),
+            ]);
+        });
+        foreach ([
+            ['medical_leaves', 'Descanso médico', 'clinical-history.medical-leave.pdf'],
+            ['diet_requests', 'Dieta', 'clinical-history.diet.pdf'],
+            ['clinical_referrals', 'Referencia', 'clinical-history.referral.pdf'],
+        ] as [$table, $label, $route]) {
+            if (!DB::table($table)->where('attention_order_id', $order)->exists()) continue;
+            $documents->push(['label' => $label, 'preview' => route($route, ['order' => $order, 'preview' => 1]),
+                'download' => route($route, $order)]);
+        }
+
+        return response()->json(['documents' => $documents]);
+    }
+
     public function saveMedicalLeave(Request $request, int $order)
     {
         $this->order($request, $order);
