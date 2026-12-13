@@ -3,9 +3,12 @@
 @section('content')
 <div class="container">
     <header class="configuration-header mb-4">
-        <div class="configuration-heading"><h1 class="mb-1">Autorizaciones</h1><p class="mb-0">{{ $site->name }} · Solicitudes de anulación y reversión</p></div>
+        <div class="configuration-heading"><h1 class="mb-1">Autorizaciones</h1><p class="mb-0">{{ $site?->name ?? 'Sin sede configurada' }} · Solicitudes de anulación y reversión</p></div>
     </header>
     @include('access.feedback')
+    @if(!$site)
+        <div class="alert alert-warning"><i class="fa-solid fa-triangle-exclamation me-1"></i>No existe una sede disponible para consultar autorizaciones. Registra una empresa y una sede desde Configuración.</div>
+    @endif
     <form class="card crm-filter-bar border-0 shadow-sm mb-3" method="GET" action="{{ route('authorizations.index') }}"
         x-data="{ apply() { this.$nextTick(() => this.$el.requestSubmit()) } }"
         @input.debounce.400ms="if (['search', 'text'].includes($event.target.type)) apply()" @change="apply()">

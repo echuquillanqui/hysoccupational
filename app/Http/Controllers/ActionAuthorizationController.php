@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\DateRange;
 use App\Support\WorkSite;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -17,11 +18,13 @@ class ActionAuthorizationController extends Controller
     public function conversations(Request $request)
     {
         $site = WorkSite::current($request);
-        abort_unless($site, 403);
+        if (! $site) {
+            return response()->json(['conversations' => []])->header('Cache-Control', 'private, no-store');
+        }
         $user = $request->user();
         $query = ActionAuthorization::with('requester:id,name')->where('site_id', $site->id)
             ->whereIn('status', ['pending', 'approved'])->latest('id');
-        if (!$user->hasAnyPermission('authorizations.view', 'authorizations.approve')) {
+        if (! $user->hasAnyPermission('authorizations.view', 'authorizations.approve')) {
             $query->where('requested_by', $user->id);
         }
         $requests = $query->limit(30)->get();
@@ -92,7 +95,6 @@ class ActionAuthorizationController extends Controller
     public function index(Request $request)
     {
         $site = WorkSite::current($request);
-        abort_unless($site, 403);
         $this->expireCodes();
         $from = $request->query('from');
         $to = $request->query('to');
@@ -116,6 +118,12 @@ class ActionAuthorizationController extends Controller
         ]);
         $dates = DateRange::fromRequest($request);
         $canApprove = $request->user()->hasPermission('authorizations.approve');
+        if (! $site) {
+            return view('authorizations.index', [
+                'requests' => (new LengthAwarePaginator([], 0, 20))->withPath(route('authorizations.index')),
+                'site' => null, 'canApprove' => $canApprove, 'dates' => $dates, 'requesters' => collect(),
+            ]);
+        }
         $query = ActionAuthorization::with([
             'requester:id,name', 'approver:id,name', 'executor:id,name', 'messages.author:id,name',
         ])
@@ -126,7 +134,7 @@ class ActionAuthorizationController extends Controller
                     ->join('attention_orders as audit_order', 'audit_order.id', '=', 'audit_prescription.attention_order_id')
                     ->select('audit_order.attention_date')->whereColumn('audit_prescription.id', 'action_authorizations.prescription_id')->limit(1),
             ])->where('site_id', $site->id)->latest('id');
-        if (!$canApprove) {
+        if (! $canApprove) {
             $query->where('requested_by', $request->user()->id);
         }
         if ($dates->from) {
@@ -189,6 +197,7 @@ class ActionAuthorizationController extends Controller
                 'attention_order_id' => $order, 'requested_by' => $request->user()->id,
                 'requested_ip' => $request->ip(), 'reason' => trim($data['reason']),
             ]);
+
             return null;
         }, 3);
 
@@ -215,6 +224,7 @@ class ActionAuthorizationController extends Controller
                 'prescription_id' => $prescription, 'requested_by' => $request->user()->id,
                 'requested_ip' => $request->ip(), 'reason' => trim($data['reason']),
             ]);
+
             return null;
         }, 3);
 
@@ -252,6 +262,7 @@ class ActionAuthorizationController extends Controller
             'status' => 'rejected', 'rejected_at' => now(), 'rejected_by' => $request->user()->id,
             'rejection_reason' => trim($data['rejection_reason']),
         ]);
+
         return back()->with('status', 'Solicitud rechazada.');
     }
 
@@ -267,16 +278,18 @@ class ActionAuthorizationController extends Controller
             if ($locked->status !== 'approved') {
                 return 'La solicitud ya no tiene un código activo.';
             }
-            if (!$locked->code_expires_at || $locked->code_expires_at->isPast()) {
+            if (! $locked->code_expires_at || $locked->code_expires_at->isPast()) {
                 $locked->update(['status' => 'expired', 'code_hash' => null]);
+
                 return 'El código venció. Presenta una nueva solicitud.';
             }
-            if (!Hash::check($data['code'], $locked->code_hash)) {
+            if (! Hash::check($data['code'], $locked->code_hash)) {
                 $attempts = $locked->failed_attempts + 1;
                 $locked->update([
                     'failed_attempts' => $attempts, 'status' => $attempts >= 3 ? 'expired' : 'approved',
                     'code_hash' => $attempts >= 3 ? null : $locked->code_hash,
                 ]);
+
                 return $attempts >= 3 ? 'Código bloqueado tras tres intentos.' : 'Código incorrecto.';
             }
             $locked->type === ActionAuthorization::ORDER_CANCEL
@@ -287,6 +300,7 @@ class ActionAuthorizationController extends Controller
                 'executed_ip' => $request->ip(),
                 'code_hash' => null,
             ]);
+
             return null;
         }, 3);
 

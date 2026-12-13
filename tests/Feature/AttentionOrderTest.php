@@ -2,20 +2,29 @@
 
 namespace Tests\Feature;
 
-use App\Models\Company;
 use App\Models\ActionAuthorization;
+use App\Models\Company;
 use App\Models\Patient;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class AttentionOrderTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_system_administrator_can_open_authorizations_without_a_configured_site(): void
+    {
+        $admin = User::factory()->create(['is_system_admin' => true]);
+
+        $this->actingAs($admin)->get(route('authorizations.index'))->assertOk()
+            ->assertSee('Sin sede configurada')->assertSee('No existe una sede disponible');
+        $this->getJson(route('authorizations.conversations'))->assertOk()->assertExactJson(['conversations' => []]);
+    }
 
     public function test_patient_is_preselected_and_orders_reuse_labor_catalogs(): void
     {
@@ -85,8 +94,8 @@ class AttentionOrderTest extends TestCase
         $this->get($next)->assertOk()->assertSee('Mi Contrata')->assertSee('Operador de mina');
         $this->get(route('patients.create'))->assertOk()->assertSee('Operador de mina')->assertSee('Superficie');
         $this->get(route('attention-orders.index'))->assertOk()->assertSee('OA-000003')->assertSee('EMERGENCIA')->assertSee('Tipo de atención');
-        $this->get(route('attention-orders.index',['type'=>'accident']))->assertOk()->assertDontSee('OA-000003');
-        $this->get(route('attention-orders.export',['type'=>'emergency','period'=>'date','date'=>'2026-12-03']))
+        $this->get(route('attention-orders.index', ['type' => 'accident']))->assertOk()->assertDontSee('OA-000003');
+        $this->get(route('attention-orders.export', ['type' => 'emergency', 'period' => 'date', 'date' => '2026-12-03']))
             ->assertOk()->assertDownload('ordenes-atencion.xlsx');
         $export = $this->get(route('attention-orders.export', ['period' => 'calendar_month', 'month' => '2026-12']))
             ->assertOk()->assertDownload('ordenes-atencion.xlsx');
