@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Support\BackupManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -48,5 +50,40 @@ class SecurityBackupTest extends TestCase
         $record = collect($manager->records())->firstWhere('type', 'database');
         $this->get(route('security.backups.download', [$record->type, $record->frequency, $record->file]))
             ->assertOk()->assertDownload($record->file);
+    }
+
+    public function test_system_reset_requires_strong_confirmation_and_keeps_only_current_admin(): void
+    {
+        $admin = User::factory()->create(['is_system_admin' => true, 'password' => Hash::make('secreto123')]);
+        $otherAdmin = User::factory()->create(['is_system_admin' => true]);
+        $company = DB::table('companies')->insertGetId(['ruc' => '20123456789', 'legal_name' => 'Empresa de prueba', 'created_at' => now(), 'updated_at' => now()]);
+        $site = DB::table('sites')->insertGetId(['company_id' => $company, 'name' => 'Sede de prueba', 'created_at' => now(), 'updated_at' => now()]);
+        $patient = DB::table('patients')->insertGetId([
+            'company_id' => $company, 'site_id' => $site, 'created_by' => $admin->id,
+            'document_type' => 'dni', 'document_number' => '12345678', 'first_names' => 'Paciente',
+            'last_names' => 'De prueba', 'birth_date' => '1990-01-01', 'sex' => 'male',
+            'patient_type' => 'employee', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin)->post(route('security.reset'), [
+            'confirmation' => 'REINICIAR', 'current_password' => 'secreto123',
+        ])->assertSessionHasErrors('confirmation');
+        $this->assertDatabaseHas('patients', ['id' => $patient]);
+
+        $this->post(route('security.reset'), [
+            'confirmation' => 'REINICIAR SISTEMA', 'current_password' => 'incorrecta',
+        ])->assertSessionHasErrors('current_password');
+
+        $this->post(route('security.reset'), [
+            'confirmation' => 'REINICIAR SISTEMA', 'current_password' => 'secreto123',
+        ])->assertRedirect(route('security.index'))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseHas('users', ['id' => $admin->id, 'is_system_admin' => true, 'role_id' => null]);
+        $this->assertDatabaseMissing('users', ['id' => $otherAdmin->id]);
+        $this->assertDatabaseCount('patients', 0);
+        $this->assertDatabaseHas('backup_settings', ['id' => 1, 'database_frequency' => 'disabled', 'files_frequency' => 'disabled']);
+        $this->assertDatabaseHas('audit_logs', ['user_id' => $admin->id, 'site_id' => null, 'route_name' => 'security.reset']);
+        $this->assertAuthenticatedAs($admin);
     }
 }

@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Support\BackupManager;
+use App\Support\SystemResetManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SecurityBackupController extends Controller
 {
@@ -37,5 +40,20 @@ class SecurityBackupController extends Controller
     {
         $path = $backups->path($type, $frequency, $file);
         return response()->download($path, basename($path), ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function reset(Request $request, SystemResetManager $resetter)
+    {
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'confirmation' => ['required', 'in:REINICIAR SISTEMA'],
+        ], ['confirmation.in' => 'Escribe exactamente REINICIAR SISTEMA para confirmar.']);
+        if (!Hash::check($data['current_password'], $request->user()->password)) {
+            throw ValidationException::withMessages(['current_password' => 'La contraseña actual es incorrecta.']);
+        }
+
+        $resetter->reset($request->user(), $request->session()->getId());
+
+        return redirect()->route('security.index')->with('status', 'El sistema fue reiniciado. Se conservó únicamente tu usuario administrador y se generaron respaldos previos.');
     }
 }

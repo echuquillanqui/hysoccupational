@@ -49,5 +49,36 @@
         </div>
     </section>
     <p class="alert alert-info mt-3 mb-0"><i class="fa-solid fa-circle-info me-1"></i>Para los respaldos automáticos, el servidor debe ejecutar <code>php artisan schedule:run</code> cada minuto mediante cron.</p>
+
+    <section class="card border-danger mt-4">
+        <div class="card-header text-bg-danger"><h2 class="h5 mb-0"><i class="fa-solid fa-triangle-exclamation me-2"></i>Zona crítica</h2></div>
+        <div class="card-body">
+            <h3 class="h5">Volver el sistema a cero</h3>
+            <p class="mb-2">Elimina pacientes, órdenes, historias clínicas, medicamentos, inventario, contratistas, sedes, usuarios, auditoría y demás información operativa.</p>
+            <p class="fw-semibold mb-3">Se conservará únicamente tu usuario administrador. Antes del reinicio se crearán respaldos automáticos de la base de datos y los exámenes auxiliares.</p>
+            <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#system-reset-modal"><i class="fa-solid fa-power-off me-1"></i>Reiniciar sistema</button>
+        </div>
+    </section>
 </div>
+
+<div class="modal fade" id="system-reset-modal" tabindex="-1" aria-labelledby="system-reset-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content border-danger">
+        <form method="POST" action="{{ route('security.reset') }}">@csrf
+            <div class="modal-header text-bg-danger"><h2 class="modal-title fs-5" id="system-reset-title">Confirmar reinicio total</h2><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+            <div class="modal-body">
+                <div class="alert alert-danger"><strong>Esta acción no se puede deshacer.</strong> Los respaldos quedarán disponibles en Seguridad.</div>
+                <label class="form-label fw-semibold" for="reset-confirmation">Escribe <code>REINICIAR SISTEMA</code></label>
+                <input class="form-control @error('confirmation') is-invalid @enderror" id="reset-confirmation" name="confirmation" autocomplete="off" required>
+                @error('confirmation')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                <label class="form-label fw-semibold mt-3" for="reset-password">Contraseña actual</label>
+                <input class="form-control @error('current_password') is-invalid @enderror" id="reset-password" type="password" name="current_password" autocomplete="current-password" required>
+                @error('current_password')<div class="invalid-feedback">{{ $message }}</div>@enderror
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-danger"><i class="fa-solid fa-power-off me-1"></i>Reiniciar definitivamente</button></div>
+        </form>
+    </div></div>
+</div>
+@if($errors->has('confirmation') || $errors->has('current_password'))
+<script>document.addEventListener('DOMContentLoaded', () => bootstrap.Modal.getOrCreateInstance(document.getElementById('system-reset-modal')).show());</script>
+@endif
 @endsection

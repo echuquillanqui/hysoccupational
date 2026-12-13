@@ -34,7 +34,7 @@ class AuditCriticalActions
                 [$resourceType, $resourceId] = $this->resource($request);
                 AuditLog::create([
                     'user_id' => $user->id,
-                    'site_id' => WorkSite::current($request)?->id,
+                    'site_id' => $route === 'security.reset' ? null : WorkSite::current($request)?->id,
                     'module' => $this->module($route),
                     'action' => $this->action($request->method(), $route),
                     'route_name' => $route ?: null,

@@ -216,6 +216,7 @@ Route::middleware(['auth', RequireSystemAdmin::class])->prefix('seguridad')->nam
     Route::get('/', [SecurityBackupController::class, 'index'])->name('index');
     Route::put('programacion', [SecurityBackupController::class, 'update'])->name('schedule.update');
     Route::post('respaldos/{type}', [SecurityBackupController::class, 'create'])->whereIn('type', ['database', 'files'])->name('backups.create');
+    Route::post('reiniciar', [SecurityBackupController::class, 'reset'])->name('reset');
     Route::get('respaldos/{type}/{frequency}/{file}', [SecurityBackupController::class, 'download'])
         ->whereIn('type', ['database', 'files'])->where('frequency', '[a-z]+')->where('file', '[A-Za-z0-9_.-]+\.zip')->name('backups.download');
 });
