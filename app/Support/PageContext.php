@@ -22,6 +22,8 @@ class PageContext
         'valuation.*' => 'Valorización',
         'support.*' => 'Soporte',
         'equipment-support.*' => 'Soporte · Equipos y averías',
+        'security.index' => 'Seguridad · Respaldos',
+        'security.system' => 'Seguridad · Sistema',
         'work-site.*' => 'Sede de trabajo',
         'modules.*' => 'Módulos',
     ];

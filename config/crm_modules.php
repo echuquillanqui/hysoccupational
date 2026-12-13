@@ -68,6 +68,7 @@ return [
         'icon' => 'fa-shield-halved',
         'links' => [
             ['security.index', null, 'Respaldos del sistema'],
+            ['security.system', null, 'Sistema'],
         ],
         'planned' => [],
     ],

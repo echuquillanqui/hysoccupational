@@ -25,7 +25,10 @@ class SecurityBackupTest extends TestCase
 
         $admin = User::factory()->create(['is_system_admin' => true]);
         $this->actingAs($admin)->get(route('security.index'))->assertOk()->assertSee('Respaldos del sistema')
-            ->assertSee('Respaldo de base de datos')->assertSee('Respaldo de exámenes auxiliares')->assertSee('Diario')->assertSee('Semanal')->assertSee('Mensual');
+            ->assertSee('Respaldo de base de datos')->assertSee('Respaldo de exámenes auxiliares')->assertSee('Diario')->assertSee('Semanal')->assertSee('Mensual')
+            ->assertDontSee('Volver el sistema a cero')->assertDontSee('Restaurar un respaldo');
+        $this->get(route('security.system'))->assertOk()->assertSee('Seguridad · Sistema')
+            ->assertSee('Restaurar un respaldo')->assertSee('Volver el sistema a cero');
         $this->put(route('security.schedule.update'), ['database_frequency' => 'weekly', 'files_frequency' => 'monthly'])
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('backup_settings', ['id' => 1, 'database_frequency' => 'weekly', 'files_frequency' => 'monthly']);
@@ -78,7 +81,7 @@ class SecurityBackupTest extends TestCase
 
         $this->post(route('security.reset'), [
             'confirmation' => 'REINICIAR SISTEMA', 'current_password' => 'secreto123',
-        ])->assertRedirect(route('security.index'))->assertSessionHasNoErrors();
+        ])->assertRedirect(route('security.system'))->assertSessionHasNoErrors();
 
         $this->assertDatabaseCount('users', 1);
         $this->assertDatabaseHas('users', ['id' => $admin->id, 'is_system_admin' => true, 'role_id' => null]);
@@ -103,7 +106,7 @@ class SecurityBackupTest extends TestCase
                 'backup' => new UploadedFile($path, 'files_2026-12-12.zip', 'application/zip', null, true),
                 'confirmation' => 'RESTAURAR RESPALDO',
                 'current_password' => 'secreto123',
-            ])->assertRedirect(route('security.index'))->assertSessionHasNoErrors();
+            ])->assertRedirect(route('security.system'))->assertSessionHasNoErrors();
 
             $restored = storage_path('app/private/auxiliary-exams/12345678-paciente/2026-12-12/Laboratorio/resultado.pdf');
             $this->assertFileExists($restored);

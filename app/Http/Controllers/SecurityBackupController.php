@@ -21,6 +21,11 @@ class SecurityBackupController extends Controller
         return view('security.index', compact('settings', 'records'));
     }
 
+    public function system()
+    {
+        return view('security.system');
+    }
+
     public function update(Request $request)
     {
         $data = $request->validate([
@@ -59,7 +64,7 @@ class SecurityBackupController extends Controller
 
         $resetter->reset($request->user(), $request->session()->getId());
 
-        return redirect()->route('security.index')->with('status', 'El sistema fue reiniciado. Se conservó únicamente tu usuario administrador y se generaron respaldos previos.');
+        return redirect()->route('security.system')->with('status', 'El sistema fue reiniciado. Se conservó únicamente tu usuario administrador y se generaron respaldos previos.');
     }
 
     public function restore(Request $request, BackupRestoreManager $restorer, string $type)
@@ -84,7 +89,7 @@ class SecurityBackupController extends Controller
             throw ValidationException::withMessages(['backup' => $exception->getMessage()]);
         }
 
-        return redirect()->route('security.index')->with('status', $type === 'database'
+        return redirect()->route('security.system')->with('status', $type === 'database'
             ? 'La base de datos fue restaurada correctamente. Se creó un respaldo de seguridad previo.'
             : 'Los exámenes auxiliares fueron restaurados correctamente. Se creó un respaldo de seguridad previo.');
     }

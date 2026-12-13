@@ -214,6 +214,7 @@ Route::middleware(['auth', RequireSystemAdmin::class])->prefix('administracion/a
 
 Route::middleware(['auth', RequireSystemAdmin::class])->prefix('seguridad')->name('security.')->group(function () {
     Route::get('/', [SecurityBackupController::class, 'index'])->name('index');
+    Route::get('sistema', [SecurityBackupController::class, 'system'])->name('system');
     Route::put('programacion', [SecurityBackupController::class, 'update'])->name('schedule.update');
     Route::post('respaldos/{type}', [SecurityBackupController::class, 'create'])->whereIn('type', ['database', 'files'])->name('backups.create');
     Route::post('reiniciar', [SecurityBackupController::class, 'reset'])->name('reset');
