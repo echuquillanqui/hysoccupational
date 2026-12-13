@@ -31,15 +31,23 @@
                                 @endif
                             </td>
                             <td>
-                                @forelse ($account->sites as $site)
-                                    <div>{{ $site->name }} <small class="text-body-secondary">· {{ $site->company->legal_name }}</small></div>
-                                @empty
-                                    <span class="text-body-secondary">Sin asignar</span>
-                                @endforelse
+                                @if($account->is_system_admin)
+                                    <span class="badge text-bg-info"><i class="fa-solid fa-globe me-1" aria-hidden="true"></i>Todas las sedes</span>
+                                    <small class="d-block text-body-secondary mt-1">Acceso global; no requiere asignación individual.</small>
+                                @else
+                                    @forelse ($account->sites as $site)
+                                        <div>{{ $site->name }} <small class="text-body-secondary">· {{ $site->company->legal_name }}</small></div>
+                                    @empty
+                                        <span class="text-body-secondary">Sin asignar</span>
+                                    @endforelse
+                                @endif
                             </td>
                             <td>
                                 @if ($account->is_system_admin)
                                     <span class="small text-body-secondary"><i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Acceso administrativo protegido</span>
+                                    @if($account->is($actor))
+                                        <div class="mt-2"><a class="btn btn-sm btn-primary" href="{{ route('work-site.show') }}"><i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i>Seleccionar sede de trabajo</a></div>
+                                    @endif
                                 @elseif ($account->is($actor))
                                     <span class="small text-body-secondary">Tu cuenta</span>
                                 @elseif ($editable && $actor->hasAnyPermission('users.edit', 'users.assign', 'users.delete', 'users.status'))

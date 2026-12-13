@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\Role;
 use App\Models\Company;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -94,6 +94,8 @@ class AccessTest extends TestCase
         $site = $company->sites()->create(['name' => 'Sede Lima']);
         $role = Role::create(['name' => 'Operador', 'permissions' => ['dashboard.view']]);
         $this->actingAs($admin)->get(route('access.users'))->assertOk()->assertSee('Nuevo usuario');
+        $this->get(route('access.users'))->assertOk()->assertSee('Todas las sedes')
+            ->assertSee('Seleccionar sede de trabajo')->assertDontSee('Sin asignar');
         $data = [
             'name' => 'Usuario de prueba', 'email' => 'operador@example.com', 'username' => 'operador',
             'password' => 'test-password', 'password_confirmation' => 'test-password',

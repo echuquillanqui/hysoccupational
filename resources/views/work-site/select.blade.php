@@ -10,7 +10,10 @@
     </header>
     @include('access.feedback')
     @if ($sites->isEmpty())
-        <div class="alert alert-info">Todavía no tienes una sede disponible.</div>
+        <div class="alert alert-info">Todavía no existe una sede disponible.</div>
+        @if(auth()->user()->is_system_admin)
+            <a class="btn btn-primary" href="{{ route('configuration.index') }}"><i class="fa-solid fa-plus me-1"></i>Registrar empresa y sede</a>
+        @endif
         <a class="btn btn-outline-primary" href="{{ route('home') }}">Volver al inicio</a>
     @else
         <form class="card border-0 shadow-sm" method="POST" action="{{ route('work-site.select') }}">
