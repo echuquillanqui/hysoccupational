@@ -53,7 +53,7 @@
                             <small class="d-block fw-normal text-body-secondary">Solicitud: {{ $authorization->created_at->setTimezone('America/Lima')->format('d/m/Y H:i') }}</small>
                         </th>
                         <td>{{ $authorization->type === \App\Models\ActionAuthorization::ORDER_CANCEL ? 'Anular orden' : 'Revertir entrega' }}</td>
-                        <td>{{ $authorization->requester->name }}</td>
+                        <td>{{ $authorization->requester?->name ?? 'Usuario no disponible' }}</td>
                         <td class="text-break" style="min-width:16rem">{{ $authorization->reason }}</td>
                         <td><span class="badge text-bg-{{ $statusColor }}">{{ $statusLabel }}</span>
                             @if ($authorization->status === 'executed' && $authorization->executed_at)

@@ -39,7 +39,7 @@ class ActionAuthorizationController extends Controller
                 ? sprintf('OA-%06d', $authorization->attention_order_id)
                 : sprintf('RM-%06d', $authorization->prescription_id),
             'action' => $authorization->type === ActionAuthorization::ORDER_CANCEL ? 'Anulación de orden' : 'Reversión de entrega',
-            'requester' => $authorization->requester->name,
+            'requester' => $authorization->requester?->name ?? 'Usuario no disponible',
             'status' => $authorization->status,
             'status_label' => $authorization->status === 'approved' ? 'Código emitido' : 'Pendiente de aprobación',
             'unread' => (int) ($unread[$authorization->id] ?? 0),
@@ -62,7 +62,7 @@ class ActionAuthorizationController extends Controller
             ->where('action_authorization_id', $authorization->id)->latest('id')->limit(100)->get()->reverse()->values()
             ->map(fn (ActionAuthorizationMessage $message) => [
                 'id' => $message->id,
-                'author' => $message->author->name,
+                'author' => $message->author?->name ?? 'Usuario no disponible',
                 'mine' => (int) $message->user_id === (int) $request->user()->id,
                 'message' => $message->message,
                 'time' => $message->created_at->setTimezone('America/Lima')->format('d/m/Y H:i'),

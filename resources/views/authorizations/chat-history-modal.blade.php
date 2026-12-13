@@ -17,7 +17,7 @@
                     @forelse ($authorization->messages as $message)
                         <article class="border rounded p-3">
                             <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
-                                <strong>{{ $message->author->name }}</strong>
+                                <strong>{{ $message->author?->name ?? 'Usuario no disponible' }}</strong>
                                 <time class="small text-body-secondary" datetime="{{ $message->created_at->toIso8601String() }}">
                                     {{ $message->created_at->setTimezone('America/Lima')->format('d/m/Y H:i:s') }}
                                 </time>

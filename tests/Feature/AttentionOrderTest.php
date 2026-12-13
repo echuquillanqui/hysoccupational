@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\ActionAuthorization;
+use App\Models\ActionAuthorizationMessage;
 use App\Models\Company;
 use App\Models\Patient;
 use App\Models\Role;
@@ -24,6 +25,22 @@ class AttentionOrderTest extends TestCase
         $this->actingAs($admin)->get(route('authorizations.index'))->assertOk()
             ->assertSee('Sin sede configurada')->assertSee('No existe una sede disponible');
         $this->getJson(route('authorizations.conversations'))->assertOk()->assertExactJson(['conversations' => []]);
+    }
+
+    public function test_authorization_history_tolerates_a_missing_message_author(): void
+    {
+        $message = new ActionAuthorizationMessage(['message' => 'Mensaje histórico']);
+        $message->id = 1;
+        $message->created_at = now();
+        $message->setRelation('author', null);
+        $authorization = new ActionAuthorization([
+            'type' => ActionAuthorization::ORDER_CANCEL, 'attention_order_id' => 1,
+        ]);
+        $authorization->id = 1;
+        $authorization->setRelation('messages', collect([$message]));
+
+        $this->view('authorizations.chat-history-modal', compact('authorization'))
+            ->assertSee('Usuario no disponible')->assertSee('Mensaje histórico');
     }
 
     public function test_patient_is_preselected_and_orders_reuse_labor_catalogs(): void
