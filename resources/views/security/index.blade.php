@@ -48,6 +48,27 @@
             </table>
         </div>
     </section>
+    <section class="card border-warning mt-4">
+        <div class="card-header"><h2 class="h5 mb-0"><i class="fa-solid fa-upload me-2 text-warning"></i>Restaurar un respaldo</h2></div>
+        <div class="card-body">
+            <p class="text-body-secondary">Carga uno de los archivos ZIP descargados desde este módulo. Antes de reemplazar la información actual se generará automáticamente un nuevo respaldo de seguridad.</p>
+            <div class="row g-3">
+                @foreach(['database' => ['Base de datos', 'Restaura usuarios, pacientes, historias, inventario y toda la información registrada.'], 'files' => ['Exámenes auxiliares', 'Restaura las carpetas de pacientes con sus imágenes y archivos PDF.']] as $type => [$title, $description])
+                    <div class="col-lg-6"><form class="border rounded p-3 h-100" method="POST" action="{{ route('security.restore', $type) }}" enctype="multipart/form-data">@csrf
+                        <h3 class="h6">{{ $title }}</h3><p class="small text-body-secondary">{{ $description }}</p>
+                        <label class="form-label" for="restore-{{ $type }}-file">Archivo ZIP</label>
+                        <input class="form-control mb-3" id="restore-{{ $type }}-file" type="file" name="backup" accept=".zip,application/zip" required>
+                        <label class="form-label" for="restore-{{ $type }}-confirmation">Escribe <code>RESTAURAR RESPALDO</code></label>
+                        <input class="form-control mb-3" id="restore-{{ $type }}-confirmation" name="confirmation" autocomplete="off" required>
+                        <label class="form-label" for="restore-{{ $type }}-password">Contraseña actual</label>
+                        <input class="form-control mb-3" id="restore-{{ $type }}-password" type="password" name="current_password" autocomplete="current-password" required>
+                        <button class="btn btn-warning" type="submit"><i class="fa-solid fa-upload me-1"></i>Restaurar {{ mb_strtolower($title) }}</button>
+                    </form></div>
+                @endforeach
+            </div>
+            @error('backup')<div class="alert alert-danger mt-3 mb-0">{{ $message }}</div>@enderror
+        </div>
+    </section>
     <p class="alert alert-info mt-3 mb-0"><i class="fa-solid fa-circle-info me-1"></i>Para los respaldos automáticos, el servidor debe ejecutar <code>php artisan schedule:run</code> cada minuto mediante cron.</p>
 
     <section class="card border-danger mt-4">

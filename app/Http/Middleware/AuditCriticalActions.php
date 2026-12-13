@@ -19,7 +19,7 @@ class AuditCriticalActions
 
     public function handle(Request $request, Closure $next): Response
     {
-        if (!in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        if (! in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
             return $next($request);
         }
 
@@ -27,14 +27,14 @@ class AuditCriticalActions
         $response = $next($request);
         $user = $request->user();
 
-        if ($user && $response->getStatusCode() < 400 && !Str::startsWith((string) $request->route()?->getName(), 'profile.stamp.show')) {
+        if ($user && $response->getStatusCode() < 400 && ! Str::startsWith((string) $request->route()?->getName(), 'profile.stamp.show')) {
             try {
                 $after = $this->snapshot($request);
                 $route = (string) $request->route()?->getName();
                 [$resourceType, $resourceId] = $this->resource($request);
                 AuditLog::create([
                     'user_id' => $user->id,
-                    'site_id' => $route === 'security.reset' ? null : WorkSite::current($request)?->id,
+                    'site_id' => in_array($route, ['security.reset', 'security.restore'], true) ? null : WorkSite::current($request)?->id,
                     'module' => $this->module($route),
                     'action' => $this->action($request->method(), $route),
                     'route_name' => $route ?: null,
@@ -104,6 +104,7 @@ class AuditCriticalActions
             foreach ($value as $childKey => $child) {
                 $clean[$childKey] = $this->sanitize($child, (string) $childKey);
             }
+
             return $clean;
         }
 
@@ -151,6 +152,7 @@ class AuditCriticalActions
         foreach (['Edg' => 'Microsoft Edge', 'OPR' => 'Opera', 'Chrome' => 'Google Chrome', 'Firefox' => 'Mozilla Firefox', 'Safari' => 'Safari'] as $needle => $name) {
             if (str_contains($agent, $needle)) {
                 preg_match('/'.preg_quote($needle, '/').'\/([\d.]+)/', $agent, $match);
+
                 return trim($name.' '.($match[1] ?? ''));
             }
         }

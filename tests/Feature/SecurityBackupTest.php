@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Support\BackupManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -85,5 +87,30 @@ class SecurityBackupTest extends TestCase
         $this->assertDatabaseHas('backup_settings', ['id' => 1, 'database_frequency' => 'disabled', 'files_frequency' => 'disabled']);
         $this->assertDatabaseHas('audit_logs', ['user_id' => $admin->id, 'site_id' => null, 'route_name' => 'security.reset']);
         $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_administrator_can_restore_auxiliary_exam_zip_with_confirmation(): void
+    {
+        $admin = User::factory()->create(['is_system_admin' => true, 'password' => Hash::make('secreto123')]);
+        $path = tempnam(sys_get_temp_dir(), 'hys-restore-').'.zip';
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE));
+        $zip->addFromString('auxiliary-exams/12345678-paciente/2026-12-12/Laboratorio/resultado.pdf', 'PDF RESTAURADO');
+        $zip->close();
+
+        try {
+            $this->actingAs($admin)->post(route('security.restore', 'files'), [
+                'backup' => new UploadedFile($path, 'files_2026-12-12.zip', 'application/zip', null, true),
+                'confirmation' => 'RESTAURAR RESPALDO',
+                'current_password' => 'secreto123',
+            ])->assertRedirect(route('security.index'))->assertSessionHasNoErrors();
+
+            $restored = storage_path('app/private/auxiliary-exams/12345678-paciente/2026-12-12/Laboratorio/resultado.pdf');
+            $this->assertFileExists($restored);
+            $this->assertSame('PDF RESTAURADO', File::get($restored));
+            $this->assertDatabaseHas('audit_logs', ['user_id' => $admin->id, 'route_name' => 'security.restore']);
+        } finally {
+            @unlink($path);
+        }
     }
 }

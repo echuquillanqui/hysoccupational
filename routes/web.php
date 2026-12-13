@@ -8,17 +8,17 @@ use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\Cie10ConfigurationController;
 use App\Http\Controllers\ClinicalHistoryController;
 use App\Http\Controllers\CompanyConfigurationController;
-use App\Http\Controllers\GoogleDriveConfigurationController;
 use App\Http\Controllers\ContractorController;
 use App\Http\Controllers\EquipmentSupportController;
+use App\Http\Controllers\GoogleDriveConfigurationController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LogisticsController;
 use App\Http\Controllers\MedicalStampController;
 use App\Http\Controllers\PatientController;
-use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PharmacyController;
-use App\Http\Controllers\SupportManagementController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SecurityBackupController;
+use App\Http\Controllers\SupportManagementController;
 use App\Http\Controllers\ValuationController;
 use App\Http\Controllers\WorkSiteController;
 use App\Http\Middleware\RequirePermission;
@@ -217,6 +217,7 @@ Route::middleware(['auth', RequireSystemAdmin::class])->prefix('seguridad')->nam
     Route::put('programacion', [SecurityBackupController::class, 'update'])->name('schedule.update');
     Route::post('respaldos/{type}', [SecurityBackupController::class, 'create'])->whereIn('type', ['database', 'files'])->name('backups.create');
     Route::post('reiniciar', [SecurityBackupController::class, 'reset'])->name('reset');
+    Route::post('restaurar/{type}', [SecurityBackupController::class, 'restore'])->whereIn('type', ['database', 'files'])->name('restore');
     Route::get('respaldos/{type}/{frequency}/{file}', [SecurityBackupController::class, 'download'])
         ->whereIn('type', ['database', 'files'])->where('frequency', '[a-z]+')->where('file', '[A-Za-z0-9_.-]+\.zip')->name('backups.download');
 });
