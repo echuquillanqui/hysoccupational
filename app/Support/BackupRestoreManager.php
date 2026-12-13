@@ -11,6 +11,8 @@ use ZipArchive;
 
 class BackupRestoreManager
 {
+    private array $generatedColumns = [];
+
     public function __construct(private readonly BackupManager $backups) {}
 
     public function restore(string $type, UploadedFile $file, User $administrator): void
@@ -56,7 +58,7 @@ class BackupRestoreManager
 
         $admin = $administrator->getAttributes();
         foreach ($this->statements($sql) as $statement) {
-            DB::unprepared($statement);
+            DB::unprepared($this->withoutGeneratedValues($statement, $driver));
         }
         DB::table('users')->updateOrInsert(['id' => $admin['id']], [
             'name' => $admin['name'], 'username' => $admin['username'], 'email' => $admin['email'],
@@ -98,6 +100,78 @@ class BackupRestoreManager
         if (trim($statement) !== '') {
             yield $statement;
         }
+    }
+
+    private function withoutGeneratedValues(string $statement, string $driver): string
+    {
+        if (! preg_match('/^\s*INSERT INTO\s+[`"]?([A-Za-z0-9_]+)[`"]?\s*\((.+)\)\s+VALUES\s*\((.+)\)\s*;\s*$/is', $statement, $match)) {
+            return $statement;
+        }
+        $table = $match[1];
+        $columns = $this->splitSqlList($match[2]);
+        $values = $this->splitSqlList($match[3]);
+        if (count($columns) !== count($values)) {
+            throw new RuntimeException("El respaldo contiene un INSERT inválido para la tabla $table.");
+        }
+        $generated = $this->generatedColumns[$table] ??= $this->generatedColumns($table, $driver);
+        foreach ($columns as $index => $column) {
+            $name = trim($column, " \t\n\r\0\x0B`\"");
+            if (in_array($name, $generated, true)) {
+                unset($columns[$index], $values[$index]);
+            }
+        }
+        $quote = $driver === 'mysql' ? '`' : '"';
+
+        return sprintf('INSERT INTO %1$s%2$s%1$s (%3$s) VALUES (%4$s);', $quote, $table,
+            implode(', ', $columns), implode(', ', $values));
+    }
+
+    private function generatedColumns(string $table, string $driver): array
+    {
+        $quote = $driver === 'mysql' ? '`' : '"';
+        $identifier = $quote.str_replace($quote, $quote.$quote, $table).$quote;
+        if ($driver === 'mysql') {
+            return collect(DB::select("SHOW COLUMNS FROM $identifier"))
+                ->filter(fn ($column) => str_contains(strtoupper((string) $column->Extra), 'GENERATED'))
+                ->pluck('Field')->all();
+        }
+
+        return collect(DB::select("PRAGMA table_xinfo($identifier)"))
+            ->filter(fn ($column) => (int) $column->hidden > 1)->pluck('name')->all();
+    }
+
+    private function splitSqlList(string $list): array
+    {
+        $items = [];
+        $item = '';
+        $quote = null;
+        $length = strlen($list);
+        for ($index = 0; $index < $length; $index++) {
+            $character = $list[$index];
+            if ($quote !== null) {
+                $item .= $character;
+                if ($character === '\\' && $index + 1 < $length) {
+                    $item .= $list[++$index];
+                } elseif ($character === $quote) {
+                    if ($index + 1 < $length && $list[$index + 1] === $quote) {
+                        $item .= $list[++$index];
+                    } else {
+                        $quote = null;
+                    }
+                }
+            } elseif (in_array($character, ["'", '"', '`'], true)) {
+                $quote = $character;
+                $item .= $character;
+            } elseif ($character === ',') {
+                $items[] = trim($item);
+                $item = '';
+            } else {
+                $item .= $character;
+            }
+        }
+        $items[] = trim($item);
+
+        return $items;
     }
 
     private function restoreFiles(ZipArchive $zip): void

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Support\BackupManager;
+use App\Support\BackupRestoreManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -115,5 +116,16 @@ class SecurityBackupTest extends TestCase
         } finally {
             @unlink($path);
         }
+    }
+
+    public function test_legacy_database_insert_discards_generated_column_values(): void
+    {
+        $method = new \ReflectionMethod(BackupRestoreManager::class, 'withoutGeneratedValues');
+        $statement = 'INSERT INTO "attention_orders" ("id", "reason", "active_attention_date") VALUES (\'1\', \'Consulta, control\', \'2026-12-01\');';
+        $clean = $method->invoke(app(BackupRestoreManager::class), $statement, 'sqlite');
+
+        $this->assertStringNotContainsString('active_attention_date', $clean);
+        $this->assertStringContainsString("'Consulta, control'", $clean);
+        $this->assertStringContainsString('INSERT INTO "attention_orders" ("id", "reason")', $clean);
     }
 }
