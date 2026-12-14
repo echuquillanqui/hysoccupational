@@ -56,9 +56,9 @@
                             <div class="bg-primary-subtle border-bottom p-3 d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h3 class="h5 mb-1"><i class="fa-solid {{ $moduleIcons[$module] ?? 'fa-folder' }} me-2"></i>{{ $module }}</h3><p class="small text-body-secondary mb-0">Selecciona únicamente las acciones que podrá realizar este rol.</p></div>
                                 @if($moduleKeys)<label class="d-flex align-items-center gap-2 fw-semibold" x-data="{ keys: @js($moduleKeys) }"><input type="checkbox" class="form-check-input m-0" :checked="allChecked(keys)" x-effect="$el.indeterminate = partiallyChecked(keys)" @change="setChecked(keys, $event.target.checked)">Todo el módulo</label>@endif
                             </div>
-                            <div class="list-group list-group-flush">
+                            <div class="row row-cols-1 row-cols-xl-2 g-0">
                                 @foreach($actions as $action => $permission)
-                                    <label class="list-group-item d-flex align-items-center justify-content-between gap-3 py-3" :class="{ 'bg-success-subtle': permissions.includes(@js($permission)) }"><span><strong>{{ $columns[$action] ?? ucfirst($action) }}</strong><small class="d-block text-body-secondary">{{ $permission }}</small></span><input type="checkbox" name="permissions[]" value="{{ $permission }}" class="form-check-input flex-shrink-0" x-model="permissions" @checked(in_array($permission, (array) $initial, true)) @disabled(!in_array($permission, $assignable, true))></label>
+                                    <label class="col d-flex align-items-center justify-content-between gap-3 p-3 border-bottom border-end" :class="{ 'bg-success-subtle': permissions.includes(@js($permission)) }"><span><strong>{{ $columns[$action] ?? ucfirst($action) }}</strong><small class="d-block text-body-secondary">{{ $permission }}</small></span><input type="checkbox" name="permissions[]" value="{{ $permission }}" class="form-check-input flex-shrink-0" x-model="permissions" @checked(in_array($permission, (array) $initial, true)) @disabled(!in_array($permission, $assignable, true))></label>
                                 @endforeach
                             </div>
                         </section>
