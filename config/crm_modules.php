@@ -6,6 +6,7 @@ return [
         'icon' => 'fa-chart-column',
         'links' => [
             ['home', 'dashboard.view', 'Indicadores y decisiones'],
+            ['management-reports.index', 'dashboard.reports.view', 'Constructor de reportes'],
         ],
         'planned' => [],
     ],

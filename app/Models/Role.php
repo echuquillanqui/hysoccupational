@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Role extends Model
 {
     public const MATRIX = [
-        'Panel gerencial' => ['view' => 'dashboard.view', 'export' => 'dashboard.export'],
+        'Panel gerencial' => ['view' => 'dashboard.view', 'export' => 'dashboard.export', 'reports_view' => 'dashboard.reports.view',
+            'reports_create' => 'dashboard.reports.create', 'reports_delete' => 'dashboard.reports.delete', 'reports_export' => 'dashboard.reports.export'],
         'Roles y permisos' => ['view' => 'roles.view', 'create' => 'roles.create', 'edit' => 'roles.edit', 'delete' => 'roles.delete'],
         'Usuarios' => ['view' => 'users.view', 'create' => 'users.create', 'edit' => 'users.edit', 'delete' => 'users.delete', 'assign' => 'users.assign', 'status' => 'users.status', 'stamp' => 'users.stamp'],
         'Configuración empresarial' => ['view' => 'configuration.view', 'create' => 'configuration.create', 'edit' => 'configuration.edit', 'delete' => 'configuration.delete'],
@@ -41,6 +42,7 @@ class Role extends Model
         return [
             'Administrador' => [
                 'dashboard.view', 'dashboard.export',
+                'dashboard.reports.view', 'dashboard.reports.create', 'dashboard.reports.delete', 'dashboard.reports.export',
                 'roles.view', 'roles.create', 'roles.edit', 'roles.delete',
                 'users.view', 'users.create', 'users.edit', 'users.delete',
                 'users.assign', 'users.status', 'users.stamp',
@@ -51,6 +53,7 @@ class Role extends Model
             ],
             'Gerencia' => [
                 'dashboard.view', 'dashboard.export',
+                'dashboard.reports.view', 'dashboard.reports.create', 'dashboard.reports.delete', 'dashboard.reports.export',
                 'configuration.view',
                 'logistics.view', 'logistics.valuation',
                 'valuation.attentions.view',
@@ -86,6 +89,7 @@ class Role extends Model
             ],
             'Seguridad y salud ocupacional' => [
                 'dashboard.view', 'dashboard.export',
+                'dashboard.reports.view', 'dashboard.reports.export',
                 'patients.view',
                 'attention-orders.view',
                 'clinical-history.view',
@@ -93,6 +97,7 @@ class Role extends Model
             ],
             'Recursos humanos' => [
                 'dashboard.view', 'dashboard.export',
+                'dashboard.reports.view', 'dashboard.reports.export',
                 'patients.view',
                 'attention-orders.view',
                 'valuation.attentions.view',

@@ -8,6 +8,7 @@ class PageContext
 {
     private const AREAS = [
         'home*' => 'SIG gerencial',
+        'management-reports.*' => 'SIG · Constructor de reportes',
         'roles.*' => 'Roles y permisos',
         'access.*' => 'Usuarios',
         'audit.*' => 'Auditoría',

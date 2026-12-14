@@ -13,6 +13,7 @@ use App\Http\Controllers\EquipmentSupportController;
 use App\Http\Controllers\GoogleDriveConfigurationController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LogisticsController;
+use App\Http\Controllers\ManagementReportController;
 use App\Http\Controllers\MedicalStampController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PharmacyController;
@@ -33,6 +34,14 @@ Auth::routes(['register' => false]);
 
 Route::middleware(['auth', RequirePermission::class.':logistics.valuation,valuation.attentions.view'])
     ->get('valorizacion', [ValuationController::class, 'index'])->name('valuation.index');
+
+Route::middleware(['auth', RequirePermission::class.':dashboard.reports.view'])->prefix('sig/reportes')->name('management-reports.')->group(function () {
+    Route::get('/', [ManagementReportController::class, 'index'])->name('index');
+    Route::post('vista-previa', [ManagementReportController::class, 'preview'])->name('preview');
+    Route::post('/', [ManagementReportController::class, 'store'])->middleware(RequirePermission::class.':dashboard.reports.create')->name('store');
+    Route::get('{report}/excel', [ManagementReportController::class, 'export'])->middleware(RequirePermission::class.':dashboard.reports.export')->name('export');
+    Route::delete('{report}', [ManagementReportController::class, 'destroy'])->middleware(RequirePermission::class.':dashboard.reports.delete')->name('destroy');
+});
 
 Route::middleware(['auth', RequirePermission::class.':pharmacy.view'])->prefix('farmacia')->name('pharmacy.')->group(function () {
     Route::get('/', [PharmacyController::class, 'index'])->name('index');
