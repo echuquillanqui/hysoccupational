@@ -257,7 +257,8 @@ class LogisticsController extends Controller
             ]);
         }, 3);
 
-        return redirect()->route('logistics.dispatch.cargo', [$site, $order]);
+        return redirect()->route('logistics.dispatch.index', ['status' => 'dispatched', 'preview_order' => $order, 'preview_site' => $site->id])
+            ->with('status', sprintf('Solicitud SOL-%06d despachada. Revisa el cargo antes de imprimirlo.', $order));
     }
 
     public function dispatchCargoPdf(Request $request, Site $site, int $order)
@@ -267,7 +268,7 @@ class LogisticsController extends Controller
 
     public function dispatchLabelPdf(Request $request, Site $site, int $order)
     {
-        return $this->dispatchDocument($request, $site, $order, 'logistics.dispatch-label-pdf', 'ROTULO-DESPACHO', 'a5', 'landscape');
+        return $this->dispatchDocument($request, $site, $order, 'logistics.dispatch-label-pdf', 'ROTULO-DESPACHO', 'a4', 'landscape');
     }
 
     public function saveMedication(Request $request, Site $site, ?int $medication = null)
@@ -744,8 +745,10 @@ class LogisticsController extends Controller
             ->get(['m.code', 'm.description', 'm.presentation', 'i.quantity', 'i.dispatched_quantity', 'i.dispatch_reason']);
         $number = sprintf('%s-%06d', $prefix, $order);
 
-        return Pdf::loadView($view, ['site' => $site->load('company'), 'header' => $header, 'items' => $items, 'number' => $number])
-            ->setPaper($paper, $orientation)->download($number.'.pdf');
+        $pdf = Pdf::loadView($view, ['site' => $site->load('company'), 'header' => $header, 'items' => $items, 'number' => $number])
+            ->setPaper($paper, $orientation);
+
+        return $request->boolean('download') ? $pdf->download($number.'.pdf') : $pdf->stream($number.'.pdf');
     }
 
     private function medication(Site $site, int $id)

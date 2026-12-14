@@ -253,11 +253,13 @@ class LogisticsTest extends TestCase
         ])->assertSessionHasErrors('dispatch_reasons.'.$line->id);
         $this->patch(route('logistics.dispatch.complete', [$site, $order->id]), [
             'dispatch_quantities' => [$line->id => 8], 'dispatch_reasons' => [$line->id => 'Se atendieron unidades adicionales'],
-        ])->assertRedirect()->assertSessionHasNoErrors();
+        ])->assertRedirect(route('logistics.dispatch.index', ['status' => 'dispatched', 'preview_order' => $order->id, 'preview_site' => $site->id]))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('medication_requests', ['id' => $order->id, 'status' => 'dispatched', 'dispatched_by' => $admin->id]);
         $this->assertDatabaseHas('medication_request_items', ['id' => $line->id, 'quantity' => 6, 'dispatched_quantity' => 8, 'dispatch_reason' => 'Se atendieron unidades adicionales']);
-        $this->get(route('logistics.dispatch.cargo', [$site, $order->id]))->assertOk()->assertDownload(sprintf('CARGO-DESPACHO-%06d.pdf', $order->id));
-        $this->get(route('logistics.dispatch.label', [$site, $order->id]))->assertOk()->assertDownload(sprintf('ROTULO-DESPACHO-%06d.pdf', $order->id));
+        $this->get(route('logistics.dispatch.cargo', [$site, $order->id]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('logistics.dispatch.label', [$site, $order->id]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('logistics.dispatch.cargo', [$site, $order->id, 'download' => 1]))->assertDownload(sprintf('CARGO-DESPACHO-%06d.pdf', $order->id));
+        $this->get(route('logistics.dispatch.label', [$site, $order->id, 'download' => 1]))->assertDownload(sprintf('ROTULO-DESPACHO-%06d.pdf', $order->id));
         $this->put(route('logistics.request.update', [$site, $order->id]), ['items' => [
             ['medication_id' => $medication, 'quantity' => 4],
         ]])->assertStatus(409);
