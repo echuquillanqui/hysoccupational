@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('content')
-<div class="container-fluid py-3" x-data="managementReportBuilder(@js($catalog), @js($preset), '{{ route('management-reports.preview') }}', '{{ csrf_token() }}')" x-init="init()">
+<div class="container-fluid py-3" x-data="managementReportBuilder(@js($catalog), @js($preset), '{{ route('management-reports.preview') }}', '{{ csrf_token() }}')">
     <header class="configuration-header mb-3"><div class="configuration-heading"><h1 class="mb-1">Constructor de reportes</h1><p class="mb-0">Crea tablas dinámicas y gráficos con información autorizada del sistema.</p></div></header>
     @include('access.feedback')
     <div class="row g-3">

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('content')
 <div class="container-fluid py-3">
-    <header class="configuration-header mb-3"><div class="configuration-heading"><h1 class="mb-1">SIG · Panel gerencial</h1><p class="mb-0">{{ $workSite ? $workSite->company->legal_name.' · '.$workSite->name : 'Consolidado operativo' }} · información para la toma de decisiones</p></div></header>
+    <header class="configuration-header mb-3 d-flex flex-wrap align-items-center justify-content-between gap-3"><div class="configuration-heading"><h1 class="mb-1">SIG · Panel gerencial</h1><p class="mb-0">{{ $workSite ? $workSite->company->legal_name.' · '.$workSite->name : 'Consolidado operativo' }} · información para la toma de decisiones</p></div><a class="btn btn-outline-primary flex-shrink-0" href="{{ asset('docs/instructivo-sig-gerencial.pdf') }}" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf me-1"></i>Instructivo PDF</a></header>
     @include('access.feedback')
     @include('shared.date-filter', ['url' => route('home'), 'label' => 'Período de análisis'])
     @if($kpis['pending'] || $kpis['critical_stock'] || $kpis['unvalued'])

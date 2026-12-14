@@ -196,6 +196,7 @@ Alpine.data('managementReportBuilder', (catalog, preset, previewUrl, csrf) => ({
     async draw() {
         const { default: Chart } = await import('chart.js/auto');
         this.chart?.destroy();
+        Chart.getChart(this.$refs.chart)?.destroy();
         const palette = ['#4f63f6','#16a36a','#f0a020','#e45454','#27b2dc','#845ec2','#d65db1','#ff9671','#008f7a','#2c73d2'];
         this.chart = new Chart(this.$refs.chart, { type: this.form.chart_type, data: { labels: this.rows.map(row => row.label), datasets: [{ label: this.metricLabel, data: this.rows.map(row => row.value), backgroundColor: this.form.chart_type === 'line' ? 'rgba(79,99,246,.18)' : palette, borderColor: '#4f63f6', borderWidth: 2, fill: this.form.chart_type === 'line', tension: .3 }] }, options: { responsive: true, maintainAspectRatio: false, indexAxis: this.form.chart_type === 'bar' ? 'y' : 'x', plugins: { legend: { display: this.form.chart_type !== 'bar', position: 'bottom' } }, scales: this.form.chart_type === 'doughnut' ? {} : { y: { beginAtZero: true }, x: { beginAtZero: true } } } });
     },
