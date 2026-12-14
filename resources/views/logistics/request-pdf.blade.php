@@ -30,8 +30,8 @@
         <thead>
             <tr>
                 <th style="width: 5%">N.º</th><th style="width: 21%">Código</th><th style="width: 23%">Medicamento</th>
-                <th style="width: 15%">Presentación</th><th class="quantity" style="width: 12%">Stock actual</th>
-                <th class="quantity" style="width: 11%">Stock mínimo</th><th class="quantity" style="width: 13%">Cantidad solicitada</th>
+                <th style="width: 13%">Presentación</th><th class="quantity" style="width: 10%">Stock actual</th>
+                <th class="quantity" style="width: 10%">Stock mínimo</th><th class="quantity" style="width: 10%">Solicitado</th><th class="quantity" style="width: 10%">Despachado</th>
             </tr>
         </thead>
         <tbody>
@@ -45,7 +45,7 @@
                             <span class="stock-alert-label">Alerta</span>
                         @endif
                     </td>
-                    <td class="quantity">{{ $item->minimum_stock }}</td><td class="quantity">{{ $item->quantity }}</td>
+                    <td class="quantity">{{ $item->minimum_stock }}</td><td class="quantity">{{ $item->quantity }}</td><td class="quantity">{{ $item->dispatched_quantity ?? '—' }}@if($item->dispatch_reason)<span class="stock-alert-label">{{ $item->dispatch_reason }}</span>@endif</td>
                 </tr>
             @endforeach
         </tbody>

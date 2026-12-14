@@ -84,7 +84,7 @@ class LogisticsController extends Controller
                 $query = in_array($tab, ['solicitudes', 'recepcion'], true) ? $this->requests($site) : $this->reportQuery($site, $tab, $canValueStock);
                 if ($tab === 'recepcion' && $receiptStatus !== 'all') {
                     $operator = $receiptStatus === 'complete' ? '>=' : '<';
-                    $query->whereRaw("(SELECT COALESCE(SUM(received_quantity),0) FROM medication_request_items WHERE medication_request_id = r.id) $operator (SELECT COALESCE(SUM(quantity),0) FROM medication_request_items WHERE medication_request_id = r.id)");
+                    $query->whereRaw("(SELECT COALESCE(SUM(received_quantity),0) FROM medication_request_items WHERE medication_request_id = r.id) $operator (SELECT COALESCE(SUM(COALESCE(dispatched_quantity, quantity)),0) FROM medication_request_items WHERE medication_request_id = r.id)");
                 }
                 if ($tab === 'recepcion') {
                     $query->whereIn('r.status', ['dispatched', 'received']);
@@ -101,7 +101,7 @@ class LogisticsController extends Controller
                 if ($tab === 'recepcion') {
                     $receiptDetails = DB::table('medication_request_items as d')->join('medications as m', 'm.id', '=', 'd.medication_id')
                         ->whereIn('d.medication_request_id', collect($rows->items())->pluck('id'))->orderBy('d.id')
-                        ->get(['d.medication_request_id', 'd.quantity', 'd.received_quantity', 'm.description', 'm.presentation'])
+                        ->get(['d.medication_request_id', 'd.quantity', 'd.dispatched_quantity', 'd.dispatch_reason', 'd.received_quantity', 'm.description', 'm.presentation'])
                         ->groupBy('medication_request_id');
                 }
             }
@@ -205,7 +205,7 @@ class LogisticsController extends Controller
         $rows = $dates->apply($query, 'r.submitted_at')->paginate(20)->withQueryString();
         $items = DB::table('medication_request_items as d')->join('medications as m', 'm.id', '=', 'd.medication_id')
             ->whereIn('d.medication_request_id', collect($rows->items())->pluck('id'))->orderBy('d.id')
-            ->get(['d.medication_request_id', 'd.quantity', 'm.code', 'm.description', 'm.presentation'])->groupBy('medication_request_id');
+            ->get(['d.id', 'd.medication_request_id', 'd.quantity', 'd.dispatched_quantity', 'd.dispatch_reason', 'm.code', 'm.description', 'm.presentation'])->groupBy('medication_request_id');
 
         return view('logistics.dispatch', compact('sites', 'siteId', 'status', 'search', 'dates', 'rows', 'items'));
     }
@@ -223,11 +223,42 @@ class LogisticsController extends Controller
     public function completeDispatch(Request $request, Site $site, int $order)
     {
         $this->authorizeAvailableSite($request, $site);
-        $updated = DB::table('medication_requests')->where('site_id', $site->id)->where('id', $order)->where('status', 'processing')
-            ->where('attended_by', $request->user()->id)->update([
+        $data = $request->validate([
+            'dispatch_quantities' => ['required', 'array', 'max:500'],
+            'dispatch_quantities.*' => ['required', 'integer', 'min:0', 'max:1000000000'],
+            'dispatch_reasons' => ['nullable', 'array', 'max:500'],
+            'dispatch_reasons.*' => ['nullable', 'string', 'max:500'],
+        ]);
+        DB::transaction(function () use ($request, $site, $order, $data) {
+            $header = DB::table('medication_requests')->where('site_id', $site->id)->where('id', $order)->lockForUpdate()->first();
+            abort_unless($header && $header->status === 'processing' && (int) $header->attended_by === (int) $request->user()->id, 409, 'Solo el usuario que tomó la solicitud puede marcarla como despachada.');
+            $items = DB::table('medication_request_items')->where('medication_request_id', $order)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $quantities = $data['dispatch_quantities'];
+            if (array_diff_key($quantities, $items->all()) || array_diff_key($items->all(), $quantities)) {
+                throw ValidationException::withMessages(['dispatch_quantities' => 'Indica la cantidad despachada de todos los medicamentos.']);
+            }
+            $hasUnits = false;
+            foreach ($items as $id => $item) {
+                $quantity = (int) $quantities[$id];
+                $reason = trim((string) ($data['dispatch_reasons'][$id] ?? ''));
+                if ($quantity > $item->quantity) {
+                    throw ValidationException::withMessages(['dispatch_quantities.'.$id => 'No puedes despachar más de lo solicitado.']);
+                }
+                if ($quantity !== (int) $item->quantity && $reason === '') {
+                    throw ValidationException::withMessages(['dispatch_reasons.'.$id => 'Indica por qué no se despachó la cantidad completa.']);
+                }
+                $hasUnits = $hasUnits || $quantity > 0;
+                DB::table('medication_request_items')->where('id', $id)->update([
+                    'dispatched_quantity' => $quantity, 'dispatch_reason' => $reason ?: null,
+                ]);
+            }
+            if (! $hasUnits) {
+                throw ValidationException::withMessages(['dispatch_quantities' => 'Debes despachar al menos una unidad.']);
+            }
+            DB::table('medication_requests')->where('id', $order)->update([
                 'status' => 'dispatched', 'dispatched_at' => now(), 'dispatched_by' => $request->user()->id, 'updated_at' => now(),
             ]);
-        abort_unless($updated, 409, 'Solo el usuario que tomó la solicitud puede marcarla como despachada.');
+        }, 3);
 
         return back()->with('status', sprintf('Solicitud SOL-%06d despachada y habilitada para recepción.', $order));
     }
@@ -544,7 +575,7 @@ class LogisticsController extends Controller
         $items = DB::table('medication_request_items as d')
             ->join('medications as i', 'i.id', '=', 'd.medication_id')
             ->where('d.medication_request_id', $order->id)->orderBy('d.id')
-            ->get(['i.code', 'i.description', 'i.presentation', 'i.stock', 'i.minimum_stock', 'd.quantity']);
+            ->get(['i.code', 'i.description', 'i.presentation', 'i.stock', 'i.minimum_stock', 'd.quantity', 'd.dispatched_quantity', 'd.dispatch_reason']);
         $number = sprintf('SOL-%06d', $order->id);
 
         return Pdf::loadView('logistics.request-pdf', [
@@ -565,6 +596,7 @@ class LogisticsController extends Controller
             ->select('r.id', 'r.created_at', 'r.notes', 'r.status', 'r.submitted_at', 'u.name as responsible')
             ->selectSub((clone $details)->selectRaw('count(*)'), 'item_count')
             ->selectSub((clone $details)->selectRaw('coalesce(sum(d.quantity), 0)'), 'requested_units')
+            ->selectSub((clone $details)->selectRaw('coalesce(sum(coalesce(d.dispatched_quantity, d.quantity)), 0)'), 'dispatched_units')
             ->selectSub((clone $details)->selectRaw('coalesce(sum(d.received_quantity), 0)'), 'received_units')
             ->orderByDesc('r.id');
     }
@@ -578,7 +610,7 @@ class LogisticsController extends Controller
         $items = DB::table('medication_request_items as d')
             ->join('medications as m', 'm.id', '=', 'd.medication_id')
             ->where('d.medication_request_id', $order)->orderBy('d.id')
-            ->get(['d.id', 'd.quantity', 'd.received_quantity', 'm.description', 'm.presentation']);
+            ->get(['d.id', 'd.quantity', 'd.dispatched_quantity', 'd.dispatch_reason', 'd.received_quantity', 'm.description', 'm.presentation']);
         $receipts = DB::table('medication_receipts as e')
             ->join('users as u', 'u.id', '=', 'e.user_id')
             ->where('e.medication_request_id', $order)->orderByDesc('e.id')
@@ -629,7 +661,8 @@ class LogisticsController extends Controller
                     $medication = $medications->get($line->medication_id);
                     abort_unless($medication, 404);
                     $balance = $medication->stock + $quantity;
-                    if ($quantity > $line->quantity - $line->received_quantity || $balance > 1000000000) {
+                    $dispatched = $line->dispatched_quantity ?? $line->quantity;
+                    if ($quantity > $dispatched - $line->received_quantity || $balance > 1000000000) {
                         throw ValidationException::withMessages(['quantities.'.$id => 'La cantidad supera lo pendiente o el límite de inventario.']);
                     }
                     DB::table('medication_request_items')->where('id', $id)->increment('received_quantity', $quantity);
@@ -642,7 +675,7 @@ class LogisticsController extends Controller
                     ]);
                 }
                 $pending = DB::table('medication_request_items')->where('medication_request_id', $order)
-                    ->whereColumn('received_quantity', '<', 'quantity')->exists();
+                    ->whereRaw('received_quantity < COALESCE(dispatched_quantity, quantity)')->exists();
                 DB::table('medication_requests')->where('id', $order)->update(['status' => $pending ? 'dispatched' : 'received', 'updated_at' => now()]);
             }, 3);
         } catch (Throwable $exception) {

@@ -169,19 +169,20 @@
                         <thead class="table-light"><tr><th>Solicitud</th><th>Registro</th><th>Medicamentos</th><th>Estado</th><th>Recepción</th><th>Responsable</th><th>Opciones</th></tr></thead>
                         <tbody>
                             @forelse ($rows as $item)
+                                @php($receiptTarget = in_array($item->status, ['dispatched', 'received'], true) ? $item->dispatched_units : $item->requested_units)
                                 <tr>
                                     <th scope="row">{{ sprintf('SOL-%06d', $item->id) }}</th>
                                     <td>{{ $item->created_at }}</td><td>{{ $item->item_count }}</td>
                                     <td>@if($item->status === 'draft')<span class="badge text-bg-secondary">Borrador</span>@elseif($item->status === 'received')<span class="badge text-bg-success">Recibida</span>@elseif($item->status === 'dispatched')<span class="badge text-bg-info">Despachada</span>@elseif($item->status === 'processing')<span class="badge text-bg-warning">En atención</span>@else<span class="badge text-bg-primary">Enviada</span>@endif</td>
                                     <td>
-                                        @if ($item->received_units >= $item->requested_units)
+                                        @if ($item->received_units >= $receiptTarget && $receiptTarget > 0)
                                             <span class="badge text-bg-success">Recibida</span>
                                         @elseif ($item->received_units > 0)
                                             <span class="badge text-bg-warning">Parcial</span>
                                         @else
                                             <span class="badge text-bg-light border">Pendiente</span>
                                         @endif
-                                        <small class="d-block mt-1">{{ $item->received_units }} / {{ $item->requested_units }} unidades</small>
+                                        <small class="d-block mt-1">{{ $item->received_units }} / {{ $receiptTarget }} unidades</small>
                                     </td>
                                     <td>{{ $item->responsible }}</td>
                                     <td>
@@ -191,7 +192,7 @@
                                             <form method="POST" action="{{ route('logistics.request.submit', [$site, $item->id]) }}" data-confirm-action="¿Enviar esta solicitud? Después de enviarla ya no podrá editarse y quedará disponible para el Almacén de despacho." data-confirm-label="Enviar solicitud">@csrf @method('PATCH')<button class="btn btn-sm btn-primary"><i class="fa-solid fa-paper-plane me-1"></i>Enviar solicitud</button></form>
                                         @endif
                                         @if(in_array($item->status, ['dispatched', 'received'], true) && $actor->hasPermission('logistics.receipt'))<a class="btn btn-sm btn-primary text-nowrap" href="{{ route('logistics.receipt', [$site, $item->id]) }}">
-                                            <i class="fa-solid fa-box-open me-1" aria-hidden="true"></i>{{ $item->received_units < $item->requested_units ? 'Recepcionar' : 'Ver recepción' }}
+                                            <i class="fa-solid fa-box-open me-1" aria-hidden="true"></i>{{ $item->received_units < $receiptTarget ? 'Recepcionar' : 'Ver recepción' }}
                                         </a>@endif
                                         @if ($item->status !== 'draft' && $actor->hasPermission('logistics.export'))
                                             <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ route('logistics.request.pdf', [$site, $item->id]) }}">

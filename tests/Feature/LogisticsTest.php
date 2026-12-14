@@ -82,7 +82,7 @@ class LogisticsTest extends TestCase
         $site = $company->sites()->create(['name' => 'Principal']);
         $items = collect([4, 5, 6])->map(fn ($stock) => (object) [
             'code' => 'MED-'.$stock, 'description' => 'Medicamento '.$stock, 'presentation' => 'Caja',
-            'stock' => $stock, 'minimum_stock' => 5, 'quantity' => 2,
+            'stock' => $stock, 'minimum_stock' => 5, 'quantity' => 2, 'dispatched_quantity' => null, 'dispatch_reason' => null,
         ]);
         $html = view('logistics.request-pdf', [
             'site' => $site->load('company'), 'number' => 'SOL-000001', 'items' => $items,
@@ -248,15 +248,21 @@ class LogisticsTest extends TestCase
         $this->get(route('logistics.dispatch.index'))->assertOk()->assertSee(sprintf('SOL-%06d', $order->id))->assertSee('Pedido completo PDF');
         $this->patch(route('logistics.dispatch.start', [$site, $order->id]))->assertRedirect();
         $this->assertDatabaseHas('medication_requests', ['id' => $order->id, 'status' => 'processing', 'attended_by' => $admin->id]);
-        $this->patch(route('logistics.dispatch.complete', [$site, $order->id]))->assertRedirect();
+        $this->patch(route('logistics.dispatch.complete', [$site, $order->id]), [
+            'dispatch_quantities' => [$line->id => 4], 'dispatch_reasons' => [$line->id => ''],
+        ])->assertSessionHasErrors('dispatch_reasons.'.$line->id);
+        $this->patch(route('logistics.dispatch.complete', [$site, $order->id]), [
+            'dispatch_quantities' => [$line->id => 4], 'dispatch_reasons' => [$line->id => 'Stock parcial en almacén'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('medication_requests', ['id' => $order->id, 'status' => 'dispatched', 'dispatched_by' => $admin->id]);
+        $this->assertDatabaseHas('medication_request_items', ['id' => $line->id, 'quantity' => 6, 'dispatched_quantity' => 4, 'dispatch_reason' => 'Stock parcial en almacén']);
         $this->put(route('logistics.request.update', [$site, $order->id]), ['items' => [
             ['medication_id' => $medication, 'quantity' => 4],
         ]])->assertStatus(409);
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion']))
-            ->assertOk()->assertSee('Recepción de medicamentos solicitados')->assertSee('Medicamento')->assertSee('0 / 6 unidades');
+            ->assertOk()->assertSee('Recepción de medicamentos solicitados')->assertSee('Medicamento')->assertSee('0 / 4 unidades despachadas');
         $this->get(route('logistics.receipt', [$site, $order->id]))->assertOk()->assertSee('Registrar recepción')
-            ->assertSee('value="6"', false);
+            ->assertSee('value="4"', false)->assertSee('Stock parcial en almacén');
 
         $this->post($route, [
             'received_on' => $date, 'quantities' => [$line->id => 2],
@@ -269,17 +275,17 @@ class LogisticsTest extends TestCase
         $this->get(route('logistics.receipt.evidence', [$other, $order->id, $receipt->id]))->assertForbidden();
         $this->assertDatabaseHas('medication_movements', ['medication_receipt_id' => $receipt->id, 'quantity' => 2, 'stock_after' => 2]);
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'solicitudes', 'period' => 'week']))
-            ->assertOk()->assertSee('Parcial')->assertSee('2 / 6 unidades');
+            ->assertOk()->assertSee('Parcial')->assertSee('2 / 4 unidades');
 
-        $this->post($route, ['received_on' => $date, 'quantities' => [$line->id => 5]])
+        $this->post($route, ['received_on' => $date, 'quantities' => [$line->id => 3]])
             ->assertSessionHasErrors('quantities.'.$line->id);
         $this->assertDatabaseCount('medication_receipts', 1);
-        $this->post($route, ['received_on' => $date, 'quantities' => [$line->id => 4]])->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('medications', ['id' => $medication, 'stock' => 6]);
+        $this->post($route, ['received_on' => $date, 'quantities' => [$line->id => 2]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('medications', ['id' => $medication, 'stock' => 4]);
         $this->get(route('logistics.receipt', [$site, $order->id]))->assertOk()->assertSee('Recepción completa');
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion']))->assertOk()->assertDontSee(sprintf('SOL-%06d', $order->id));
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion', 'receipt_status' => 'complete']))
-            ->assertOk()->assertSee(sprintf('SOL-%06d', $order->id))->assertSee('6 / 6 unidades');
+            ->assertOk()->assertSee(sprintf('SOL-%06d', $order->id))->assertSee('4 / 4 unidades despachadas');
 
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'solicitudes', 'period' => 'custom', 'from' => $date, 'to' => $date]))
             ->assertOk()->assertSee(sprintf('SOL-%06d', $order->id));

@@ -12,7 +12,7 @@
         </div>
     </header>
     @include('access.feedback')
-    @php($canReceive = auth()->user()->hasPermission('logistics.receipt') && $header->received_units < $header->requested_units)
+    @php($canReceive = auth()->user()->hasPermission('logistics.receipt') && $header->received_units < $header->dispatched_units)
     <form class="card border-0 shadow-sm mb-4" method="POST" enctype="multipart/form-data"
         action="{{ route('logistics.receipt.store', [$site, $header->id]) }}"
         x-data="{ submitting: false }" @submit="if (submitting) { $event.preventDefault() } else { submitting = true }">
@@ -24,19 +24,20 @@
             @endif
             @if ($canReceive)
                 <p class="text-body-secondary mb-0">La cantidad pendiente viene precargada. Cambia el valor si recibiste menos o ingresa 0 si no llegó ese medicamento.</p>
-            @elseif ($header->received_units >= $header->requested_units)
+            @elseif ($header->received_units >= $header->dispatched_units)
                 <p class="mb-0"><span class="badge text-bg-success">Recepción completa</span></p>
             @endif
         </div>
         <div class="table-responsive" tabindex="0" aria-label="Cantidades por medicamento">
             <table class="table align-middle mb-0">
-                <thead class="table-light"><tr><th>Medicamento</th><th>Solicitado</th><th>Ya recibido</th><th>Pendiente</th>@if($canReceive)<th>Recibido hoy</th>@endif</tr></thead>
+                <thead class="table-light"><tr><th>Medicamento</th><th>Solicitado</th><th>Despachado</th><th>Ya recibido</th><th>Pendiente</th>@if($canReceive)<th>Recibido hoy</th>@endif</tr></thead>
                 <tbody>
                     @foreach ($items as $item)
-                        @php($pending = $item->quantity - $item->received_quantity)
+                        @php($dispatched = $item->dispatched_quantity ?? $item->quantity)
+                        @php($pending = $dispatched - $item->received_quantity)
                         <tr>
                             <th scope="row">{{ $item->description }}<small class="d-block fw-normal text-body-secondary">{{ $item->presentation }}</small></th>
-                            <td>{{ $item->quantity }}</td><td>{{ $item->received_quantity }}</td><td>{{ $pending }}</td>
+                            <td>{{ $item->quantity }}</td><td>{{ $dispatched }}@if($item->dispatch_reason)<small class="d-block text-body-secondary">{{ $item->dispatch_reason }}</small>@endif</td><td>{{ $item->received_quantity }}</td><td>{{ $pending }}</td>
                             @if ($canReceive)
                                 <td>
                                     @if ($pending > 0)
