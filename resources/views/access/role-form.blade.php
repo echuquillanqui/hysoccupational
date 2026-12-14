@@ -9,7 +9,7 @@
         $assignable = array_values(array_filter(\App\Models\Role::permissionKeys(), fn ($key) => $user->hasPermission($key)));
         $canDelete = $editing && $user->hasPermission('roles.delete') && collect($role->permissions)->every(fn ($key) => $user->hasPermission($key));
         $initial = old('name') !== null ? old('permissions', []) : ($role?->permissions ?? []);
-        $columns = ['view' => 'Ver', 'create' => 'Crear', 'edit' => 'Editar', 'delete' => 'Eliminar', 'cancel' => 'Anular', 'export' => 'Exportar', 'assign' => 'Asignar', 'status' => 'Cambiar estado', 'movement' => 'Mover stock', 'request' => 'Solicitar', 'stamp' => 'Gestionar sello', 'dispense' => 'Confirmar entrega', 'reverse' => 'Revertir', 'approve' => 'Aprobar', 'valuation' => 'Valorizar'];
+        $columns = ['view' => 'Ver', 'create' => 'Crear', 'edit' => 'Editar', 'delete' => 'Eliminar', 'cancel' => 'Anular', 'export' => 'Exportar', 'assign' => 'Asignar', 'status' => 'Cambiar estado', 'movement_entry' => 'Entrada manual', 'movement_exit' => 'Salida manual', 'movement' => 'Recepcionar / botiquines', 'request' => 'Solicitar', 'stamp' => 'Gestionar sello', 'dispense' => 'Confirmar entrega', 'reverse' => 'Revertir', 'approve' => 'Aprobar', 'valuation' => 'Valorizar'];
     @endphp
     <header class="configuration-header mb-4">
         <div class="configuration-heading">

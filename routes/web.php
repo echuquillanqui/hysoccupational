@@ -167,7 +167,7 @@ Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix(
     Route::patch('{site}/medicamentos/{medication}/estado', [LogisticsController::class, 'status'])->whereNumber('medication')
         ->middleware(RequirePermission::class.':logistics.status')->name('status');
     Route::post('{site}/medicamentos/{medication}/movimientos', [LogisticsController::class, 'movement'])->whereNumber('medication')
-        ->middleware(RequirePermission::class.':logistics.movement')->name('movement');
+        ->middleware(RequirePermission::class.':logistics.movement.entry,logistics.movement.exit')->name('movement');
     Route::post('{site}/botiquines/implementaciones', [LogisticsController::class, 'implementFirstAidKit'])
         ->middleware(RequirePermission::class.':logistics.movement')->name('first-aid.implement');
     Route::post('{site}/solicitudes', [LogisticsController::class, 'saveRequest'])

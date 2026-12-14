@@ -3,10 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Site;
+use App\Support\DateRange;
 use App\Support\WorkSite;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
-use App\Support\DateRange;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -14,20 +14,21 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 use Throwable;
 
 class LogisticsController extends Controller
 {
-    private const MEDICATION_HEADERS = ['descripcion','presentacion','stock_inicial','stock_minimo','costo_unitario','activo'];
+    private const MEDICATION_HEADERS = ['descripcion', 'presentacion', 'stock_inicial', 'stock_minimo', 'costo_unitario', 'activo'];
+
     public function index(Request $request)
     {
         $search = trim($request->validate(['q' => ['nullable', 'string', 'max:180']])['q'] ?? '');
         $sites = $this->sites($request)->with('company')->orderBy('name')->get();
         $site = $request->filled('site') ? $sites->firstWhere('id', $request->integer('site')) : $sites->first();
-        abort_if($request->filled('site') && !$site, 403);
+        abort_if($request->filled('site') && ! $site, 403);
         $tab = $this->tab($request);
         $botiquinView = $tab === 'botiquines' && in_array($request->query('botiquin_view'), ['productos', 'implementar', 'historial'], true)
             ? $request->query('botiquin_view') : 'productos';
@@ -65,7 +66,7 @@ class LogisticsController extends Controller
                     ->orderBy('m.description')->get(['d.first_aid_implementation_id', 'd.quantity', 'd.unit_cost', 'm.description', 'm.presentation'])
                     ->groupBy('first_aid_implementation_id');
                 $rows->getCollection()->each(fn ($row) => $row->items = $details->get($row->id, collect()));
-            } elseif (!$newRequest) {
+            } elseif (! $newRequest) {
                 $query = $tab === 'solicitudes' ? $this->requests($site) : $this->reportQuery($site, $tab, $canValueStock);
                 if (in_array($tab, ['inventario', 'botiquines'], true) && $search !== '') {
                     $query->where('description', 'like', '%'.$search.'%');
@@ -134,6 +135,7 @@ class LogisticsController extends Controller
                     'medication_movement_id' => $movement, 'quantity' => $quantity, 'unit_cost' => $product->unit_cost,
                 ]);
             }
+
             return $id;
         }, 3);
 
@@ -145,7 +147,7 @@ class LogisticsController extends Controller
     {
         $this->authorizeSite($request, $site);
         $canValueStock = $request->user()->hasPermission('logistics.valuation');
-        abort_if(!$canValueStock && $request->has('unit_cost'), 403);
+        abort_if(! $canValueStock && $request->has('unit_cost'), 403);
         $rules = [
             'description' => ['required', 'string', 'max:180'],
             'presentation' => ['required', 'string', 'max:100'],
@@ -179,44 +181,85 @@ class LogisticsController extends Controller
         }
 
         $tab = $data['inventory_type'] === 'first_aid' ? 'botiquines' : 'inventario';
+
         return $this->redirectTo($site, $tab, $medication ? 'Artículo actualizado.' : 'Artículo registrado.');
     }
 
     public function medicationTemplate(Request $request, Site $site)
     {
-        $this->authorizeSite($request,$site);
-        return $this->medicationExcel([['Paracetamol 500 mg','Caja x 100 tabletas',100,20,'0.15','1']], 'plantilla-medicamentos.xlsx');
+        $this->authorizeSite($request, $site);
+
+        return $this->medicationExcel([['Paracetamol 500 mg', 'Caja x 100 tabletas', 100, 20, '0.15', '1']], 'plantilla-medicamentos.xlsx');
     }
 
     public function importMedications(Request $request, Site $site)
     {
-        $this->authorizeSite($request,$site);
-        $canValueStock=$request->user()->hasPermission('logistics.valuation');
-        $file=$request->validate(['file'=>['required','file','mimes:xlsx,xls','max:10240']])['file'];
-        $rows=IOFactory::load($file->getRealPath())->getActiveSheet()->toArray(null,true,true,false);
-        $header=array_map(fn($v)=>mb_strtolower(trim((string)$v)),array_shift($rows)??[]);
-        if($header!==self::MEDICATION_HEADERS) throw ValidationException::withMessages(['file'=>'La estructura no coincide con la plantilla de medicamentos.']);
-        $errors=[];$records=[];
-        foreach(array_slice($rows,0,2000,true) as $i=>$row){
-            if(!array_filter($row,fn($v)=>$v!==null&&$v!==''))continue;
-            $d=array_combine($header,array_pad($row,count($header),null));
-            if(!$canValueStock && $d['costo_unitario']!==null && $d['costo_unitario']!==''){$errors[]='Fila '.($i+2).': no tienes permiso para cargar costos.';continue;}
-            $v=validator($d,['descripcion'=>['required','string','max:180'],'presentacion'=>['required','string','max:100'],'stock_inicial'=>['required','integer','min:0','max:1000000000'],'stock_minimo'=>['required','integer','min:0','max:1000000000'],'costo_unitario'=>['nullable','numeric','min:0','max:99999999.99'],'activo'=>['required',Rule::in(['0','1',0,1])]]);
-            if($v->fails()){$errors[]='Fila '.($i+2).': '.$v->errors()->first();continue;}$records[]=$d;
+        $this->authorizeSite($request, $site);
+        $canValueStock = $request->user()->hasPermission('logistics.valuation');
+        $file = $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240']])['file'];
+        $rows = IOFactory::load($file->getRealPath())->getActiveSheet()->toArray(null, true, true, false);
+        $header = array_map(fn ($v) => mb_strtolower(trim((string) $v)), array_shift($rows) ?? []);
+        if ($header !== self::MEDICATION_HEADERS) {
+            throw ValidationException::withMessages(['file' => 'La estructura no coincide con la plantilla de medicamentos.']);
         }
-        if($errors)throw ValidationException::withMessages(['file'=>implode(' | ',array_slice($errors,0,20))]);
-        DB::transaction(function()use($records,$site,$request){foreach($records as $d){
-            $existing=DB::table('medications')->where('site_id',$site->id)->whereRaw('LOWER(description) = ?',[mb_strtolower(trim($d['descripcion']))])->whereRaw('LOWER(presentation) = ?',[mb_strtolower(trim($d['presentacion']))])->first();
-            $values=['description'=>trim($d['descripcion']),'presentation'=>trim($d['presentacion']),'stock'=>(int)$d['stock_inicial'],'minimum_stock'=>(int)$d['stock_minimo'],'unit_cost'=>$d['costo_unitario']===''?null:$d['costo_unitario'],'active'=>(bool)$d['activo'],'updated_at'=>now()];
-            if($existing){DB::table('medications')->where('id',$existing->id)->update($values);$id=$existing->id;}else{$id=DB::table('medications')->insertGetId($values+['site_id'=>$site->id,'code'=>'MED-'.Str::ulid(),'created_at'=>now()]);}
-            if(!$existing && (int)$d['stock_inicial']>0)DB::table('medication_movements')->insert(['medication_id'=>$id,'user_id'=>$request->user()->id,'type'=>'entrada','quantity'=>(int)$d['stock_inicial'],'stock_after'=>(int)$d['stock_inicial'],'occurred_on'=>today('America/Lima')->toDateString(),'reason'=>'Carga inicial por importación Excel','created_at'=>now()]);
-        }});
-        return $this->redirectTo($site,'inventario',count($records).' medicamentos importados o actualizados.');
+        $errors = [];
+        $records = [];
+        foreach (array_slice($rows, 0, 2000, true) as $i => $row) {
+            if (! array_filter($row, fn ($v) => $v !== null && $v !== '')) {
+                continue;
+            }
+            $d = array_combine($header, array_pad($row, count($header), null));
+            if (! $canValueStock && $d['costo_unitario'] !== null && $d['costo_unitario'] !== '') {
+                $errors[] = 'Fila '.($i + 2).': no tienes permiso para cargar costos.';
+
+                continue;
+            }
+            $v = validator($d, ['descripcion' => ['required', 'string', 'max:180'], 'presentacion' => ['required', 'string', 'max:100'], 'stock_inicial' => ['required', 'integer', 'min:0', 'max:1000000000'], 'stock_minimo' => ['required', 'integer', 'min:0', 'max:1000000000'], 'costo_unitario' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'], 'activo' => ['required', Rule::in(['0', '1', 0, 1])]]);
+            if ($v->fails()) {
+                $errors[] = 'Fila '.($i + 2).': '.$v->errors()->first();
+
+                continue;
+            }$records[] = $d;
+        }
+        if ($errors) {
+            throw ValidationException::withMessages(['file' => implode(' | ', array_slice($errors, 0, 20))]);
+        }
+        DB::transaction(function () use ($records, $site, $request) {
+            foreach ($records as $d) {
+                $existing = DB::table('medications')->where('site_id', $site->id)->whereRaw('LOWER(description) = ?', [mb_strtolower(trim($d['descripcion']))])->whereRaw('LOWER(presentation) = ?', [mb_strtolower(trim($d['presentacion']))])->first();
+                $values = ['description' => trim($d['descripcion']), 'presentation' => trim($d['presentacion']), 'stock' => (int) $d['stock_inicial'], 'minimum_stock' => (int) $d['stock_minimo'], 'unit_cost' => $d['costo_unitario'] === '' ? null : $d['costo_unitario'], 'active' => (bool) $d['activo'], 'updated_at' => now()];
+                if ($existing) {
+                    DB::table('medications')->where('id', $existing->id)->update($values);
+                    $id = $existing->id;
+                } else {
+                    $id = DB::table('medications')->insertGetId($values + ['site_id' => $site->id, 'code' => 'MED-'.Str::ulid(), 'created_at' => now()]);
+                }
+                if (! $existing && (int) $d['stock_inicial'] > 0) {
+                    DB::table('medication_movements')->insert(['medication_id' => $id, 'user_id' => $request->user()->id, 'type' => 'entrada', 'quantity' => (int) $d['stock_inicial'], 'stock_after' => (int) $d['stock_inicial'], 'occurred_on' => today('America/Lima')->toDateString(), 'reason' => 'Carga inicial por importación Excel', 'created_at' => now()]);
+                }
+            }
+        });
+
+        return $this->redirectTo($site, 'inventario', count($records).' medicamentos importados o actualizados.');
     }
 
-    private function medicationExcel(iterable $rows,string $name)
+    private function medicationExcel(iterable $rows, string $name)
     {
-        return response()->streamDownload(function()use($rows){$book=new Spreadsheet;try{$sheet=$book->getActiveSheet();$sheet->fromArray(self::MEDICATION_HEADERS);$sheet->getStyle('A1:F1')->getFont()->setBold(true);$sheet->fromArray(is_array($rows)?$rows:collect($rows)->all(),null,'A2');$sheet->freezePane('A2');foreach(range('A','F')as$c)$sheet->getColumnDimension($c)->setWidth(24);(new Xlsx($book))->save('php://output');}finally{$book->disconnectWorksheets();}},$name,['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+        return response()->streamDownload(function () use ($rows) {
+            $book = new Spreadsheet;
+            try {
+                $sheet = $book->getActiveSheet();
+                $sheet->fromArray(self::MEDICATION_HEADERS);
+                $sheet->getStyle('A1:F1')->getFont()->setBold(true);
+                $sheet->fromArray(is_array($rows) ? $rows : collect($rows)->all(), null, 'A2');
+                $sheet->freezePane('A2');
+                foreach (range('A', 'F') as $c) {
+                    $sheet->getColumnDimension($c)->setWidth(24);
+                }(new Xlsx($book))->save('php://output');
+            } finally {
+                $book->disconnectWorksheets();
+            }
+        }, $name, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     public function status(Request $request, Site $site, int $medication)
@@ -238,8 +281,16 @@ class LogisticsController extends Controller
         $bag = 'movement'.$medication;
         $inventoryItem = $this->medication($site, $medication)->first();
         abort_unless($inventoryItem, 404);
+        $allowedTypes = [];
+        if ($request->user()->hasPermission('logistics.movement.entry')) {
+            $allowedTypes[] = 'entrada';
+        }
+        if ($inventoryItem->inventory_type !== 'first_aid' && $request->user()->hasPermission('logistics.movement.exit')) {
+            $allowedTypes[] = 'salida';
+        }
+        abort_unless(in_array($request->input('type'), $allowedTypes, true), 403);
         $data = $request->validateWithBag($bag, [
-            'type' => ['required', Rule::in($inventoryItem->inventory_type === 'first_aid' ? ['entrada'] : ['entrada', 'salida'])],
+            'type' => ['required', Rule::in($allowedTypes)],
             'quantity' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'occurred_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.today('America/Lima')->toDateString()],
             'reason' => ['required', 'string', 'max:250'],
@@ -252,8 +303,8 @@ class LogisticsController extends Controller
             abort_unless($item, 404);
             $isEntry = $data['type'] === 'entrada';
             $stock = $item->stock + ($isEntry ? $data['quantity'] : -$data['quantity']);
-            if (!$item->active || $stock < 0 || $stock > 1000000000) {
-                $message = !$item->active ? 'El medicamento está inactivo.'
+            if (! $item->active || $stock < 0 || $stock > 1000000000) {
+                $message = ! $item->active ? 'El medicamento está inactivo.'
                     : ($stock < 0 ? 'La salida supera el stock disponible.' : 'La entrada supera el límite de inventario.');
                 throw ValidationException::withMessages(['quantity' => $message])->errorBag($bag);
             }
@@ -263,14 +314,15 @@ class LogisticsController extends Controller
                 'user_id' => $request->user()->id,
                 'stock_after' => $stock,
                 'created_at' => now(),
-                'contractor_id' => $item->inventory_type === 'first_aid' && !$isEntry ? $data['contractor_id'] : null,
-                'delivery_unit_cost' => $item->inventory_type === 'first_aid' && !$isEntry ? $item->unit_cost : null,
+                'contractor_id' => $item->inventory_type === 'first_aid' && ! $isEntry ? $data['contractor_id'] : null,
+                'delivery_unit_cost' => $item->inventory_type === 'first_aid' && ! $isEntry ? $item->unit_cost : null,
             ]);
 
             return $stock <= $item->minimum_stock;
         }, 3);
 
         $inventoryType = DB::table('medications')->where('id', $medication)->value('inventory_type');
+
         return $this->redirectTo($site, $inventoryType === 'first_aid' ? 'botiquines' : 'inventario', 'Movimiento registrado.')
             ->with('logistics_alert', $alert ? 'El medicamento quedó en stock mínimo o por debajo.' : null);
     }
@@ -433,7 +485,7 @@ class LogisticsController extends Controller
         $evidence = null;
         if (isset($data['evidence'])) {
             $evidence = $data['evidence']->store('logistics-receipts', 'local');
-            if (!$evidence) {
+            if (! $evidence) {
                 throw ValidationException::withMessages(['evidence' => 'No se pudo guardar la foto del cargo.']);
             }
         }
@@ -444,7 +496,7 @@ class LogisticsController extends Controller
                 abort_unless($header, 404);
                 $items = DB::table('medication_request_items')->where('medication_request_id', $order)->get()->keyBy('id');
                 $quantities = array_filter($data['quantities'], fn ($quantity) => (int) $quantity > 0);
-                if (!$quantities || array_diff_key($data['quantities'], $items->all())) {
+                if (! $quantities || array_diff_key($data['quantities'], $items->all())) {
                     throw ValidationException::withMessages(['quantities' => 'Indica al menos una cantidad recibida válida.']);
                 }
                 $medications = DB::table('medications')->where('site_id', $site->id)

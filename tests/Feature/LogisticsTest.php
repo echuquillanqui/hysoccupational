@@ -68,7 +68,7 @@ class LogisticsTest extends TestCase
         ])->id]);
         $editor->sites()->attach($site);
         $this->actingAs($editor)->get($inventory)->assertOk()->assertDontSee('Costo unitario')->assertDontSee('S/ 27.50')
-            ->assertViewHas('rows', fn ($rows) => !property_exists($rows->items()[0], 'unit_cost'));
+            ->assertViewHas('rows', fn ($rows) => ! property_exists($rows->items()[0], 'unit_cost'));
         $this->put($update, array_replace($payload, ['unit_cost' => '9.00']))->assertForbidden();
         $this->get(route('valuation.index'))->assertForbidden();
         unset($payload['unit_cost']);
@@ -274,5 +274,29 @@ class LogisticsTest extends TestCase
         $this->get(route('logistics.index', ['site' => $other->id]))->assertForbidden();
         $this->post(route('logistics.store', $other), [])->assertForbidden();
         $this->get(route('logistics.export', [$other, 'xlsx']))->assertForbidden();
+    }
+
+    public function test_pharmacy_stock_entry_does_not_authorize_manual_stock_exit(): void
+    {
+        $company = Company::create(['ruc' => '20987654321', 'legal_name' => 'Clínica']);
+        $site = $company->sites()->create(['name' => 'Farmacia']);
+        $role = Role::create(['name' => 'Farmacia', 'permissions' => [
+            'logistics.view', 'logistics.movement.entry', 'pharmacy.view', 'pharmacy.dispense',
+        ]]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $user->sites()->attach($site);
+        $medication = DB::table('medications')->insertGetId([
+            'site_id' => $site->id, 'code' => 'MED-FAR-001', 'description' => 'Paracetamol 500 mg',
+            'presentation' => 'Tableta', 'stock' => 10, 'minimum_stock' => 2, 'active' => true,
+        ]);
+        $route = route('logistics.movement', [$site, $medication]);
+        $details = ['quantity' => 5, 'occurred_on' => today('America/Lima')->toDateString(), 'reason' => 'Compra'];
+
+        $this->actingAs($user)->get(route('logistics.index'))->assertOk()
+            ->assertSee('Movimiento')->assertSee('Entrada manual')->assertDontSee('Salida manual');
+        $this->post($route, $details + ['type' => 'entrada'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('medications', ['id' => $medication, 'stock' => 15]);
+        $this->post($route, $details + ['type' => 'salida'])->assertForbidden();
+        $this->assertDatabaseHas('medications', ['id' => $medication, 'stock' => 15]);
     }
 }

@@ -131,7 +131,7 @@
                                             @if ($actor->hasPermission('logistics.edit'))
                                                 <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#medication{{ $item->id }}"><i class="fa-solid fa-pen me-1" aria-hidden="true"></i>Editar</button>
                                             @endif
-                                            @if ($item->active && $actor->hasPermission('logistics.movement'))
+                                            @if ($item->active && ($actor->hasPermission('logistics.movement.entry') || ($item->inventory_type !== 'first_aid' && $actor->hasPermission('logistics.movement.exit'))))
                                                 <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#movement{{ $item->id }}"><i class="fa-solid fa-right-left me-1" aria-hidden="true"></i>Movimiento</button>
                                             @endif
                                             @if ($actor->hasPermission('logistics.status'))
@@ -211,7 +211,7 @@
                 @if ($actor->hasPermission('logistics.edit'))
                     @include('logistics.medication-modal')
                 @endif
-                @if ($item->active && $actor->hasPermission('logistics.movement'))
+                @if ($item->active && ($actor->hasPermission('logistics.movement.entry') || ($item->inventory_type !== 'first_aid' && $actor->hasPermission('logistics.movement.exit'))))
                     @include('logistics.movement-modal')
                 @endif
             @endforeach
