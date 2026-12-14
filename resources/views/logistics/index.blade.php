@@ -39,6 +39,7 @@
                         <i class="fa-solid {{ $icon }} me-1" aria-hidden="true"></i>{{ $label }}
                     </a>
                 @endforeach
+                @if($actor->hasPermission('logistics.dispatch'))<a class="nav-link" href="{{ route('logistics.dispatch.index') }}"><i class="fa-solid fa-warehouse me-1"></i>Almacén de despacho</a>@endif
             </nav>
             @if (!$newRequest && $tab !== 'recepcion' && !($tab === 'botiquines' && $botiquinView !== 'productos') && $actor->hasPermission('logistics.export'))
                 <div class="d-flex gap-2">
@@ -171,7 +172,7 @@
                                 <tr>
                                     <th scope="row">{{ sprintf('SOL-%06d', $item->id) }}</th>
                                     <td>{{ $item->created_at }}</td><td>{{ $item->item_count }}</td>
-                                    <td>@if($item->status === 'draft')<span class="badge text-bg-secondary">Borrador</span>@elseif($item->status === 'received')<span class="badge text-bg-success">Recibida</span>@else<span class="badge text-bg-primary">Enviada</span>@endif</td>
+                                    <td>@if($item->status === 'draft')<span class="badge text-bg-secondary">Borrador</span>@elseif($item->status === 'received')<span class="badge text-bg-success">Recibida</span>@elseif($item->status === 'dispatched')<span class="badge text-bg-info">Despachada</span>@elseif($item->status === 'processing')<span class="badge text-bg-warning">En atención</span>@else<span class="badge text-bg-primary">Enviada</span>@endif</td>
                                     <td>
                                         @if ($item->received_units >= $item->requested_units)
                                             <span class="badge text-bg-success">Recibida</span>
@@ -187,9 +188,9 @@
                                         <div class="d-flex flex-wrap gap-2">
                                         @if($item->status === 'draft' && $actor->hasPermission('logistics.request'))
                                             <a class="btn btn-sm btn-outline-primary" href="{{ route('logistics.index', ['site' => $site->id, 'tab' => 'solicitudes', 'mode' => 'edit', 'request' => $item->id]) }}"><i class="fa-solid fa-pen me-1"></i>Editar</a>
-                                            <form method="POST" action="{{ route('logistics.request.submit', [$site, $item->id]) }}" data-confirm-action="¿Enviar esta solicitud? Después de enviarla ya no podrá editarse y quedará disponible para recepción." data-confirm-label="Enviar solicitud">@csrf @method('PATCH')<button class="btn btn-sm btn-primary"><i class="fa-solid fa-paper-plane me-1"></i>Enviar solicitud</button></form>
+                                            <form method="POST" action="{{ route('logistics.request.submit', [$site, $item->id]) }}" data-confirm-action="¿Enviar esta solicitud? Después de enviarla ya no podrá editarse y quedará disponible para el Almacén de despacho." data-confirm-label="Enviar solicitud">@csrf @method('PATCH')<button class="btn btn-sm btn-primary"><i class="fa-solid fa-paper-plane me-1"></i>Enviar solicitud</button></form>
                                         @endif
-                                        @if($item->status !== 'draft' && $actor->hasPermission('logistics.receipt'))<a class="btn btn-sm btn-primary text-nowrap" href="{{ route('logistics.receipt', [$site, $item->id]) }}">
+                                        @if(in_array($item->status, ['dispatched', 'received'], true) && $actor->hasPermission('logistics.receipt'))<a class="btn btn-sm btn-primary text-nowrap" href="{{ route('logistics.receipt', [$site, $item->id]) }}">
                                             <i class="fa-solid fa-box-open me-1" aria-hidden="true"></i>{{ $item->received_units < $item->requested_units ? 'Recepcionar' : 'Ver recepción' }}
                                         </a>@endif
                                         @if ($item->status !== 'draft' && $actor->hasPermission('logistics.export'))

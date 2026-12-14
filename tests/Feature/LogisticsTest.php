@@ -121,7 +121,7 @@ class LogisticsTest extends TestCase
         $pdf = $this->get($url)->assertOk()->assertDownload(sprintf('SOL-%06d.pdf', $order->id));
         $this->assertStringStartsWith('%PDF-', $pdf->getContent());
         $this->assertGreaterThan(1, preg_match_all('~/Type\s*/Page\b~', $pdf->getContent()));
-        $this->get(route('logistics.request.pdf', [$other, $order->id]))->assertForbidden();
+        $this->get(route('logistics.request.pdf', [$other, $order->id]))->assertNotFound();
     }
 
     public function test_medication_movements_requests_and_exports(): void
@@ -245,6 +245,11 @@ class LogisticsTest extends TestCase
         $line = DB::table('medication_request_items')->sole();
         $this->patch(route('logistics.request.submit', [$site, $order->id]))->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('medication_requests', ['id' => $order->id, 'status' => 'sent']);
+        $this->get(route('logistics.dispatch.index'))->assertOk()->assertSee(sprintf('SOL-%06d', $order->id))->assertSee('Pedido completo PDF');
+        $this->patch(route('logistics.dispatch.start', [$site, $order->id]))->assertRedirect();
+        $this->assertDatabaseHas('medication_requests', ['id' => $order->id, 'status' => 'processing', 'attended_by' => $admin->id]);
+        $this->patch(route('logistics.dispatch.complete', [$site, $order->id]))->assertRedirect();
+        $this->assertDatabaseHas('medication_requests', ['id' => $order->id, 'status' => 'dispatched', 'dispatched_by' => $admin->id]);
         $this->put(route('logistics.request.update', [$site, $order->id]), ['items' => [
             ['medication_id' => $medication, 'quantity' => 4],
         ]])->assertStatus(409);
