@@ -33,6 +33,9 @@ class LogisticsController extends Controller
         $botiquinView = $tab === 'botiquines' && in_array($request->query('botiquin_view'), ['productos', 'implementar', 'historial'], true)
             ? $request->query('botiquin_view') : 'productos';
         $newRequest = $tab === 'solicitudes' && $request->query('mode') === 'new';
+        if ($tab === 'recepcion') {
+            abort_unless($request->user()->hasPermission('logistics.receipt'), 403);
+        }
         if ($newRequest) {
             abort_unless($request->user()->hasPermission('logistics.request'), 403);
         }
@@ -43,6 +46,8 @@ class LogisticsController extends Controller
         $inventoryType = $tab === 'botiquines' ? 'first_aid' : 'medication';
         $canValueStock = in_array($tab, ['inventario', 'botiquines'], true) && $request->user()->hasPermission('logistics.valuation');
         $inventoryValue = null;
+        $receiptDetails = collect();
+        $receiptStatus = $request->validate(['receipt_status' => ['nullable', Rule::in(['pending', 'complete', 'all'])]])['receipt_status'] ?? 'pending';
         $contractors = $site ? DB::table('contractors')->where('company_id', $site->company_id)->orderBy('name')->get(['id', 'name']) : collect();
 
         if ($site) {
@@ -67,7 +72,11 @@ class LogisticsController extends Controller
                     ->groupBy('first_aid_implementation_id');
                 $rows->getCollection()->each(fn ($row) => $row->items = $details->get($row->id, collect()));
             } elseif (! $newRequest) {
-                $query = $tab === 'solicitudes' ? $this->requests($site) : $this->reportQuery($site, $tab, $canValueStock);
+                $query = in_array($tab, ['solicitudes', 'recepcion'], true) ? $this->requests($site) : $this->reportQuery($site, $tab, $canValueStock);
+                if ($tab === 'recepcion' && $receiptStatus !== 'all') {
+                    $operator = $receiptStatus === 'complete' ? '>=' : '<';
+                    $query->whereRaw("(SELECT COALESCE(SUM(received_quantity),0) FROM medication_request_items WHERE medication_request_id = r.id) $operator (SELECT COALESCE(SUM(quantity),0) FROM medication_request_items WHERE medication_request_id = r.id)");
+                }
                 if (in_array($tab, ['inventario', 'botiquines'], true) && $search !== '') {
                     $query->where('description', 'like', '%'.$search.'%');
                 }
@@ -77,6 +86,12 @@ class LogisticsController extends Controller
                         ->first();
                 }
                 $rows = $this->applyDates($query, $tab, $dates)->paginate(20)->withQueryString();
+                if ($tab === 'recepcion') {
+                    $receiptDetails = DB::table('medication_request_items as d')->join('medications as m', 'm.id', '=', 'd.medication_id')
+                        ->whereIn('d.medication_request_id', collect($rows->items())->pluck('id'))->orderBy('d.id')
+                        ->get(['d.medication_request_id', 'd.quantity', 'd.received_quantity', 'm.description', 'm.presentation'])
+                        ->groupBy('medication_request_id');
+                }
             }
             $alerts = DB::table('medications')->where('site_id', $site->id)->where('inventory_type', $inventoryType)->where('active', true)
                 ->whereColumn('stock', '<=', 'minimum_stock')->count();
@@ -86,7 +101,7 @@ class LogisticsController extends Controller
             }
         }
 
-        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue', 'search', 'inventoryType', 'contractors', 'botiquinView'));
+        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue', 'search', 'inventoryType', 'contractors', 'botiquinView', 'receiptDetails', 'receiptStatus'));
     }
 
     public function implementFirstAidKit(Request $request, Site $site)
@@ -550,7 +565,7 @@ class LogisticsController extends Controller
     {
         return match ($tab) {
             'movimientos' => $dates->apply($query, 'm.occurred_on', dateOnly: true),
-            'solicitudes' => $dates->apply($query, 'r.created_at'),
+            'solicitudes', 'recepcion' => $dates->apply($query, 'r.created_at'),
             default => $dates->apply($query, 'created_at'),
         };
     }
@@ -576,7 +591,7 @@ class LogisticsController extends Controller
     {
         $tab = $request->query('tab', 'inventario');
 
-        return in_array($tab, ['inventario', 'botiquines', 'movimientos', 'solicitudes'], true) ? $tab : 'inventario';
+        return in_array($tab, ['inventario', 'botiquines', 'movimientos', 'solicitudes', 'recepcion'], true) ? $tab : 'inventario';
     }
 
     private function reportQuery(Site $site, string $tab, bool $includeCosts = false)

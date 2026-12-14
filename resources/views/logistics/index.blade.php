@@ -33,13 +33,14 @@
         @endif
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <nav class="nav nav-pills flex-wrap" aria-label="Logística">
-                @foreach (['inventario' => ['fa-capsules', 'Medicamentos'], 'botiquines' => ['fa-kit-medical', 'Botiquines'], 'movimientos' => ['fa-right-left', 'Movimientos'], 'solicitudes' => ['fa-file-circle-plus', 'Solicitudes']] as $key => [$icon, $label])
+                @foreach (['inventario' => ['fa-capsules', 'Medicamentos'], 'botiquines' => ['fa-kit-medical', 'Botiquines'], 'movimientos' => ['fa-right-left', 'Movimientos'], 'solicitudes' => ['fa-file-circle-plus', 'Solicitudes'], 'recepcion' => ['fa-box-open', 'Recepción']] as $key => [$icon, $label])
+                    @continue($key === 'recepcion' && !$actor->hasPermission('logistics.receipt'))
                     <a class="nav-link {{ $tab === $key ? 'active' : '' }}" href="{{ route('logistics.index', ['site' => $site->id, 'tab' => $key] + $dates->parameters()) }}" @if ($tab === $key) aria-current="page" @endif>
                         <i class="fa-solid {{ $icon }} me-1" aria-hidden="true"></i>{{ $label }}
                     </a>
                 @endforeach
             </nav>
-            @if (!$newRequest && !($tab === 'botiquines' && $botiquinView !== 'productos') && $actor->hasPermission('logistics.export'))
+            @if (!$newRequest && $tab !== 'recepcion' && !($tab === 'botiquines' && $botiquinView !== 'productos') && $actor->hasPermission('logistics.export'))
                 <div class="d-flex gap-2">
                     @foreach (['xlsx' => ['fa-file-excel', 'Excel'], 'pdf' => ['fa-file-pdf', 'PDF']] as $format => [$icon, $label])
                         <a class="btn btn-outline-primary" href="{{ route('logistics.export', ['site' => $site, 'format' => $format, 'tab' => $tab] + ($tab === 'inventario' && $search !== '' ? ['q' => $search] : []) + $dates->parameters()) }}">
@@ -79,6 +80,8 @@
             @include('logistics.first-aid-implementations')
         @elseif ($newRequest)
             @include('logistics.request-form')
+        @elseif ($tab === 'recepcion')
+            @include('logistics.receipt-list')
         @else
         @include('shared.date-filter', [
             'url' => route('logistics.index'), 'preserve' => ['site' => $site->id, 'tab' => $tab, 'botiquin_view' => $tab === 'botiquines' ? $botiquinView : null],
@@ -181,10 +184,9 @@
                                     <td>{{ $item->responsible }}</td>
                                     <td>
                                         <div class="d-flex flex-wrap gap-2">
-                                        <a class="btn btn-sm btn-primary text-nowrap" href="{{ route('logistics.receipt', [$site, $item->id]) }}">
-                                            <i class="fa-solid fa-box-open me-1" aria-hidden="true"></i>
-                                            {{ $actor->hasPermission('logistics.movement') && $item->received_units < $item->requested_units ? 'Recepcionar' : 'Ver recepción' }}
-                                        </a>
+                                        @if($actor->hasPermission('logistics.receipt'))<a class="btn btn-sm btn-primary text-nowrap" href="{{ route('logistics.receipt', [$site, $item->id]) }}">
+                                            <i class="fa-solid fa-box-open me-1" aria-hidden="true"></i>{{ $item->received_units < $item->requested_units ? 'Recepcionar' : 'Ver recepción' }}
+                                        </a>@endif
                                         @if ($actor->hasPermission('logistics.export'))
                                             <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ route('logistics.request.pdf', [$site, $item->id]) }}">
                                                 <i class="fa-solid fa-file-pdf me-1" aria-hidden="true"></i> Descargar PDF

@@ -9,7 +9,8 @@
         $assignable = array_values(array_filter(\App\Models\Role::permissionKeys(), fn ($key) => $user->hasPermission($key)));
         $canDelete = $editing && $user->hasPermission('roles.delete') && collect($role->permissions)->every(fn ($key) => $user->hasPermission($key));
         $initial = old('name') !== null ? old('permissions', []) : ($role?->permissions ?? []);
-        $columns = ['view' => 'Ver', 'create' => 'Crear', 'edit' => 'Editar', 'delete' => 'Eliminar', 'cancel' => 'Anular', 'export' => 'Exportar', 'assign' => 'Asignar', 'status' => 'Cambiar estado', 'movement_entry' => 'Entrada manual', 'movement_exit' => 'Salida manual', 'movement' => 'Recepcionar / botiquines', 'request' => 'Solicitar', 'stamp' => 'Gestionar sello', 'dispense' => 'Confirmar entrega', 'reverse' => 'Revertir', 'approve' => 'Aprobar', 'valuation' => 'Valorizar'];
+        $columns = ['view' => 'Ver', 'create' => 'Crear', 'edit' => 'Editar', 'delete' => 'Eliminar', 'cancel' => 'Anular', 'export' => 'Exportar', 'assign' => 'Asignar', 'status' => 'Cambiar estado', 'movement_entry' => 'Entrada manual', 'movement_exit' => 'Salida manual', 'receipt' => 'Recepcionar solicitudes', 'movement' => 'Implementar botiquines', 'request' => 'Crear solicitudes', 'stamp' => 'Gestionar sello', 'dispense' => 'Confirmar entrega', 'reverse' => 'Revertir', 'approve' => 'Aprobar', 'valuation' => 'Valorizar'];
+        $moduleIcons = ['Panel gerencial' => 'fa-chart-column', 'Roles y permisos' => 'fa-user-shield', 'Usuarios' => 'fa-users', 'Configuración empresarial' => 'fa-building', 'Logística' => 'fa-boxes-stacked', 'Pacientes' => 'fa-hospital-user', 'Órdenes de atención' => 'fa-file-medical', 'Medicina e historia clínica' => 'fa-stethoscope', 'Contratistas' => 'fa-helmet-safety', 'Farmacia' => 'fa-pills', 'Autorizaciones' => 'fa-shield-halved', 'Valorización de atenciones' => 'fa-coins'];
     @endphp
     <header class="configuration-header mb-4">
         <div class="configuration-heading">
@@ -21,7 +22,7 @@
     @include('access.feedback')
     <form class="card border-0 shadow-sm" method="POST" action="{{ $editing ? route('roles.update', $role) : route('roles.store') }}"
         x-data="{
-            permissions: @js(array_values((array) $initial)), assignable: @js($assignable),
+            permissions: @js(array_values((array) $initial)), assignable: @js($assignable), activeModule: @js(array_key_first(\App\Models\Role::MATRIX)),
             allChecked(keys) { return keys.length > 0 && keys.every(key => this.permissions.includes(key)) },
             partiallyChecked(keys) { return !this.allChecked(keys) && keys.some(key => this.permissions.includes(key)) },
             setChecked(keys, checked) { this.permissions = checked ? [...new Set([...this.permissions, ...keys])] : this.permissions.filter(key => !keys.includes(key)) }
@@ -42,38 +43,28 @@
                     Asignar todos los permisos
                 </label>
             @endif
-            <div class="table-responsive">
-                <table class="table table-bordered align-middle mb-0">
-                    <thead class="table-primary"><tr><th>Módulo</th>@foreach ($columns as $label)<th class="text-center">{{ $label }}</th>@endforeach<th class="text-center">Todos</th></tr></thead>
-                    <tbody>
-                        @foreach (\App\Models\Role::MATRIX as $module => $actions)
-                            @php($rowKeys = array_values(array_intersect($actions, $assignable)))
-                            <tr><th scope="row">{{ $module }}</th>
-                                @foreach ($columns as $action => $label)
-                                    @php($permission = $actions[$action] ?? null)
-                                    <td class="text-center p-0">
-                                        @if ($permission)
-                                            <label class="permission-cell m-0" :class="{ 'is-selected': permissions.includes(@js($permission)) }">
-                                                <input type="checkbox" name="permissions[]" value="{{ $permission }}" class="form-check-input m-0" x-model="permissions"
-                                                    aria-label="{{ $module }}: {{ $label }}" @checked(in_array($permission, (array) $initial, true))
-                                                    @disabled(!in_array($permission, $assignable, true))>
-                                            </label>
-                                        @else<span class="text-body-tertiary" aria-label="No aplica">—</span>@endif
-                                    </td>
+            <div class="row g-3">
+                <div class="col-lg-4 col-xl-3"><div class="list-group shadow-sm" role="tablist" aria-label="Módulos del sistema">
+                    @foreach (\App\Models\Role::MATRIX as $module => $actions)
+                        <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" :class="{ active: activeModule === @js($module) }" @click="activeModule = @js($module)" role="tab" :aria-selected="activeModule === @js($module)"><i class="fa-solid {{ $moduleIcons[$module] ?? 'fa-folder' }} fa-fw"></i><span>{{ $module }}</span><span class="badge rounded-pill ms-auto" :class="activeModule === @js($module) ? 'text-bg-light' : 'text-bg-secondary'" x-text="@js(array_values($actions)).filter(key => permissions.includes(key)).length"></span></button>
+                    @endforeach
+                </div></div>
+                <div class="col-lg-8 col-xl-9">
+                    @foreach (\App\Models\Role::MATRIX as $module => $actions)
+                        @php($moduleKeys = array_values(array_intersect($actions, $assignable)))
+                        <section class="border rounded overflow-hidden" x-show="activeModule === @js($module)" x-cloak role="tabpanel">
+                            <div class="bg-primary-subtle border-bottom p-3 d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h3 class="h5 mb-1"><i class="fa-solid {{ $moduleIcons[$module] ?? 'fa-folder' }} me-2"></i>{{ $module }}</h3><p class="small text-body-secondary mb-0">Selecciona únicamente las acciones que podrá realizar este rol.</p></div>
+                                @if($moduleKeys)<label class="d-flex align-items-center gap-2 fw-semibold" x-data="{ keys: @js($moduleKeys) }"><input type="checkbox" class="form-check-input m-0" :checked="allChecked(keys)" x-effect="$el.indeterminate = partiallyChecked(keys)" @change="setChecked(keys, $event.target.checked)">Todo el módulo</label>@endif
+                            </div>
+                            <div class="list-group list-group-flush">
+                                @foreach($actions as $action => $permission)
+                                    <label class="list-group-item d-flex align-items-center justify-content-between gap-3 py-3" :class="{ 'bg-success-subtle': permissions.includes(@js($permission)) }"><span><strong>{{ $columns[$action] ?? ucfirst($action) }}</strong><small class="d-block text-body-secondary">{{ $permission }}</small></span><input type="checkbox" name="permissions[]" value="{{ $permission }}" class="form-check-input flex-shrink-0" x-model="permissions" @checked(in_array($permission, (array) $initial, true)) @disabled(!in_array($permission, $assignable, true))></label>
                                 @endforeach
-                                <td class="text-center p-0 bg-primary-subtle">
-                                    @if ($rowKeys)
-                                        <label class="permission-cell m-0" x-data="{ keys: @js($rowKeys) }"><input type="checkbox" class="form-check-input m-0"
-                                            aria-label="Todos los permisos de {{ $module }}" :checked="allChecked(keys)"
-                                            x-effect="$el.indeterminate = partiallyChecked(keys)" @change="setChecked(keys, $event.target.checked)"></label>
-                                    @else<span class="text-body-tertiary">—</span>@endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+                            </div>
+                        </section>
+                    @endforeach
+                </div>
             </div>
-            <p class="small text-body-secondary mt-2 mb-0">El guion indica que esa acción no existe o no aplica al módulo.</p>
         </div>
         <div class="card-footer bg-body d-flex flex-wrap align-items-center gap-2">
             @if ($canDelete)<button type="submit" class="btn btn-outline-danger" form="delete-role-form">Eliminar rol</button>@endif

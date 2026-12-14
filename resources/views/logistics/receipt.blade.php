@@ -4,15 +4,15 @@
 <div class="container">
     <header class="configuration-header mb-4">
         <div class="configuration-heading">
-            <a href="{{ route('logistics.index', ['site' => $site->id, 'tab' => 'solicitudes']) }}" class="configuration-back">
-                <i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i> Solicitudes
+            <a href="{{ route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion']) }}" class="configuration-back">
+                <i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i> Recepción
             </a>
             <h1 class="mb-1">Recepción de {{ sprintf('SOL-%06d', $header->id) }}</h1>
             <p class="mb-0">{{ $site->name }} · Solicitado por {{ $header->responsible }}</p>
         </div>
     </header>
     @include('access.feedback')
-    @php($canReceive = auth()->user()->hasPermission('logistics.movement') && $header->received_units < $header->requested_units)
+    @php($canReceive = auth()->user()->hasPermission('logistics.receipt') && $header->received_units < $header->requested_units)
     <form class="card border-0 shadow-sm mb-4" method="POST" enctype="multipart/form-data"
         action="{{ route('logistics.receipt.store', [$site, $header->id]) }}"
         x-data="{ submitting: false }" @submit="if (submitting) { $event.preventDefault() } else { submitting = true }">

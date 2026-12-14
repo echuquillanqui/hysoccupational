@@ -74,7 +74,8 @@ class AccessTest extends TestCase
             ->assertSee('Nuevo rol')->assertSee('Permisos asignados');
         $this->get(route('roles.create'))->assertOk()
             ->assertSee('Asignar todos los permisos')
-            ->assertSee('Todos los permisos de Usuarios');
+            ->assertSee('Módulos del sistema')
+            ->assertSee('Todo el módulo');
 
         $this->post(route('roles.store'), [
             'name' => 'Acceso completo',

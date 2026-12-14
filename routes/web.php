@@ -174,11 +174,12 @@ Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix(
         ->middleware(RequirePermission::class.':logistics.request')->name('request');
     Route::get('{site}/solicitudes/{order}/pdf', [LogisticsController::class, 'requestPdf'])->whereNumber('order')
         ->middleware(RequirePermission::class.':logistics.export')->name('request.pdf');
-    Route::get('{site}/solicitudes/{order}/recepcion', [LogisticsController::class, 'receipt'])->whereNumber('order')->name('receipt');
+    Route::get('{site}/solicitudes/{order}/recepcion', [LogisticsController::class, 'receipt'])->whereNumber('order')
+        ->middleware(RequirePermission::class.':logistics.receipt')->name('receipt');
     Route::post('{site}/solicitudes/{order}/recepcion', [LogisticsController::class, 'saveReceipt'])->whereNumber('order')
-        ->middleware(RequirePermission::class.':logistics.movement')->name('receipt.store');
+        ->middleware(RequirePermission::class.':logistics.receipt')->name('receipt.store');
     Route::get('{site}/solicitudes/{order}/recepcion/{receipt}/cargo', [LogisticsController::class, 'receiptEvidence'])
-        ->whereNumber(['order', 'receipt'])->name('receipt.evidence');
+        ->whereNumber(['order', 'receipt'])->middleware(RequirePermission::class.':logistics.receipt')->name('receipt.evidence');
 });
 
 Route::middleware(['auth', RequireSystemAdmin::class])

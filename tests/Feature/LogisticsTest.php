@@ -232,6 +232,8 @@ class LogisticsTest extends TestCase
         $line = DB::table('medication_request_items')->sole();
         $route = route('logistics.receipt.store', [$site, $order->id]);
         $date = today('America/Lima')->toDateString();
+        $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion']))
+            ->assertOk()->assertSee('Recepción de medicamentos solicitados')->assertSee('Medicamento')->assertSee('0 / 5 unidades');
         $this->get(route('logistics.receipt', [$site, $order->id]))->assertOk()->assertSee('Registrar recepción')
             ->assertSee('value="5"', false);
 
@@ -254,6 +256,9 @@ class LogisticsTest extends TestCase
         $this->post($route, ['received_on' => $date, 'quantities' => [$line->id => 3]])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('medications', ['id' => $medication, 'stock' => 5]);
         $this->get(route('logistics.receipt', [$site, $order->id]))->assertOk()->assertSee('Recepción completa');
+        $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion']))->assertOk()->assertDontSee(sprintf('SOL-%06d', $order->id));
+        $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion', 'receipt_status' => 'complete']))
+            ->assertOk()->assertSee(sprintf('SOL-%06d', $order->id))->assertSee('5 / 5 unidades');
 
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'solicitudes', 'period' => 'custom', 'from' => $date, 'to' => $date]))
             ->assertOk()->assertSee(sprintf('SOL-%06d', $order->id));
@@ -294,6 +299,7 @@ class LogisticsTest extends TestCase
 
         $this->actingAs($user)->get(route('logistics.index'))->assertOk()
             ->assertSee('Movimiento')->assertSee('Entrada manual')->assertDontSee('Salida manual');
+        $this->get(route('logistics.index', ['tab' => 'recepcion']))->assertForbidden();
         $this->post($route, $details + ['type' => 'entrada'])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('medications', ['id' => $medication, 'stock' => 15]);
         $this->post($route, $details + ['type' => 'salida'])->assertForbidden();

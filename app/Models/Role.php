@@ -14,7 +14,7 @@ class Role extends Model
         'Usuarios' => ['view' => 'users.view', 'create' => 'users.create', 'edit' => 'users.edit', 'delete' => 'users.delete', 'assign' => 'users.assign', 'status' => 'users.status', 'stamp' => 'users.stamp'],
         'Configuración empresarial' => ['view' => 'configuration.view', 'create' => 'configuration.create', 'edit' => 'configuration.edit', 'delete' => 'configuration.delete'],
         'Logística' => ['view' => 'logistics.view', 'create' => 'logistics.create', 'edit' => 'logistics.edit', 'export' => 'logistics.export', 'status' => 'logistics.status',
-            'movement_entry' => 'logistics.movement.entry', 'movement_exit' => 'logistics.movement.exit', 'movement' => 'logistics.movement', 'request' => 'logistics.request', 'valuation' => 'logistics.valuation'],
+            'movement_entry' => 'logistics.movement.entry', 'movement_exit' => 'logistics.movement.exit', 'receipt' => 'logistics.receipt', 'movement' => 'logistics.movement', 'request' => 'logistics.request', 'valuation' => 'logistics.valuation'],
         'Pacientes' => ['view' => 'patients.view', 'create' => 'patients.create', 'edit' => 'patients.edit', 'status' => 'patients.status'],
         'Órdenes de atención' => ['view' => 'attention-orders.view', 'create' => 'attention-orders.create', 'edit' => 'attention-orders.edit', 'cancel' => 'attention-orders.cancel'],
         'Medicina e historia clínica' => ['view' => 'clinical-history.view', 'edit' => 'clinical-history.edit', 'delete' => 'clinical-history.delete', 'status' => 'clinical-history.status'],
@@ -63,7 +63,7 @@ class Role extends Model
             'Logística' => [
                 'configuration.view',
                 'logistics.view', 'logistics.create', 'logistics.edit', 'logistics.export',
-                'logistics.status', 'logistics.movement.entry', 'logistics.movement.exit', 'logistics.movement', 'logistics.request', 'logistics.valuation',
+                'logistics.status', 'logistics.movement.entry', 'logistics.movement.exit', 'logistics.receipt', 'logistics.movement', 'logistics.request', 'logistics.valuation',
             ],
             'Médico' => [
                 'patients.view',
