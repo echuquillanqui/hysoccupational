@@ -1,8 +1,8 @@
 @if ($catalog->isNotEmpty())
-    <form class="card border-0 shadow-sm mb-3" method="POST" action="{{ route('logistics.request', $site) }}"
+    <form class="card border-0 shadow-sm mb-3" method="POST" action="{{ $editingRequest ? route('logistics.request.update', [$site, $editingRequest->id]) : route('logistics.request', $site) }}"
         x-data="{
             catalog: @js($catalog->values()->all()),
-            lines: @js(array_values((array) old('items', []))),
+            lines: @js(array_values((array) old('items', $editingRequest?->items ?? []))),
             selected: '',
             get candidates() { return this.catalog.filter(item => !this.lines.some(line => String(line.medication_id) === String(item.id))) },
             get lowStock() { return this.candidates.filter(item => Number(item.stock) <= Number(item.minimum_stock)) },
@@ -15,9 +15,10 @@
             }
         }">
         @csrf
+        @if($editingRequest) @method('PUT') @endif
         <div class="card-body">
-            <h2 class="h5"><i class="fa-solid fa-file-circle-plus me-2 text-primary" aria-hidden="true"></i>Nueva solicitud</h2>
-            <p class="text-body-secondary">Agrega medicamentos y ajusta la cantidad solicitada. El inventario se actualiza al registrar una entrada.</p>
+            <h2 class="h5"><i class="fa-solid {{ $editingRequest ? 'fa-pen' : 'fa-file-circle-plus' }} me-2 text-primary" aria-hidden="true"></i>{{ $editingRequest ? 'Editar '.sprintf('SOL-%06d', $editingRequest->id) : 'Nueva solicitud' }}</h2>
+            <p class="text-body-secondary">Agrega medicamentos y ajusta las cantidades. Se guardará como borrador y podrás editarla hasta enviarla.</p>
             <div x-cloak>
                 <section class="border rounded p-3 mb-3" x-show="lowStock.length">
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -68,8 +69,8 @@
                     </template>
                 </div>
                 <label class="form-label" for="request-notes">Observaciones</label>
-                <textarea class="form-control mb-3" id="request-notes" name="notes" maxlength="500" rows="2">{{ old('notes') }}</textarea>
-                <button type="submit" class="btn btn-primary" :disabled="!lines.length">Guardar solicitud</button>
+                <textarea class="form-control mb-3" id="request-notes" name="notes" maxlength="500" rows="2">{{ old('notes', $editingRequest?->notes) }}</textarea>
+                <button type="submit" class="btn btn-primary" :disabled="!lines.length"><i class="fa-solid fa-floppy-disk me-1"></i>Guardar borrador</button>
             </div>
         </div>
     </form>

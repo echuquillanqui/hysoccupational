@@ -172,6 +172,10 @@ Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix(
         ->middleware(RequirePermission::class.':logistics.movement')->name('first-aid.implement');
     Route::post('{site}/solicitudes', [LogisticsController::class, 'saveRequest'])
         ->middleware(RequirePermission::class.':logistics.request')->name('request');
+    Route::put('{site}/solicitudes/{order}', [LogisticsController::class, 'saveRequest'])->whereNumber('order')
+        ->middleware(RequirePermission::class.':logistics.request')->name('request.update');
+    Route::patch('{site}/solicitudes/{order}/enviar', [LogisticsController::class, 'submitRequest'])->whereNumber('order')
+        ->middleware(RequirePermission::class.':logistics.request')->name('request.submit');
     Route::get('{site}/solicitudes/{order}/pdf', [LogisticsController::class, 'requestPdf'])->whereNumber('order')
         ->middleware(RequirePermission::class.':logistics.export')->name('request.pdf');
     Route::get('{site}/solicitudes/{order}/recepcion', [LogisticsController::class, 'receipt'])->whereNumber('order')

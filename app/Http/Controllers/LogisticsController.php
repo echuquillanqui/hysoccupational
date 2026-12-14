@@ -32,12 +32,21 @@ class LogisticsController extends Controller
         $tab = $this->tab($request);
         $botiquinView = $tab === 'botiquines' && in_array($request->query('botiquin_view'), ['productos', 'implementar', 'historial'], true)
             ? $request->query('botiquin_view') : 'productos';
-        $newRequest = $tab === 'solicitudes' && $request->query('mode') === 'new';
+        $requestMode = $request->query('mode');
+        $newRequest = $tab === 'solicitudes' && in_array($requestMode, ['new', 'edit'], true);
+        $editingRequest = null;
         if ($tab === 'recepcion') {
             abort_unless($request->user()->hasPermission('logistics.receipt'), 403);
         }
         if ($newRequest) {
             abort_unless($request->user()->hasPermission('logistics.request'), 403);
+            if ($requestMode === 'edit') {
+                $editingRequest = DB::table('medication_requests')->where('site_id', $site?->id)->where('id', $request->integer('request'))->first();
+                abort_unless($editingRequest, 404);
+                abort_unless($editingRequest->status === 'draft', 409, 'La solicitud ya fue enviada y no puede editarse.');
+                $editingRequest->items = DB::table('medication_request_items')->where('medication_request_id', $editingRequest->id)
+                    ->get(['medication_id', 'quantity'])->map(fn ($item) => (array) $item)->all();
+            }
         }
         $dates = DateRange::fromRequest($request);
         $rows = collect();
@@ -77,6 +86,9 @@ class LogisticsController extends Controller
                     $operator = $receiptStatus === 'complete' ? '>=' : '<';
                     $query->whereRaw("(SELECT COALESCE(SUM(received_quantity),0) FROM medication_request_items WHERE medication_request_id = r.id) $operator (SELECT COALESCE(SUM(quantity),0) FROM medication_request_items WHERE medication_request_id = r.id)");
                 }
+                if ($tab === 'recepcion') {
+                    $query->whereIn('r.status', ['sent', 'received']);
+                }
                 if (in_array($tab, ['inventario', 'botiquines'], true) && $search !== '') {
                     $query->where('description', 'like', '%'.$search.'%');
                 }
@@ -101,7 +113,7 @@ class LogisticsController extends Controller
             }
         }
 
-        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'dates', 'canValueStock', 'inventoryValue', 'search', 'inventoryType', 'contractors', 'botiquinView', 'receiptDetails', 'receiptStatus'));
+        return view('logistics.index', compact('sites', 'site', 'tab', 'rows', 'catalog', 'alerts', 'newRequest', 'editingRequest', 'dates', 'canValueStock', 'inventoryValue', 'search', 'inventoryType', 'contractors', 'botiquinView', 'receiptDetails', 'receiptStatus'));
     }
 
     public function implementFirstAidKit(Request $request, Site $site)
@@ -342,7 +354,7 @@ class LogisticsController extends Controller
             ->with('logistics_alert', $alert ? 'El medicamento quedó en stock mínimo o por debajo.' : null);
     }
 
-    public function saveRequest(Request $request, Site $site)
+    public function saveRequest(Request $request, Site $site, ?int $order = null)
     {
         $this->authorizeSite($request, $site);
         $data = $request->validate([
@@ -356,17 +368,26 @@ class LogisticsController extends Controller
             'items.*.medication_id.exists' => 'Selecciona medicamentos activos de esta sede.',
         ]);
 
-        $id = DB::transaction(function () use ($request, $site, $data) {
+        $id = DB::transaction(function () use ($request, $site, $data, $order) {
             $items = collect($data['items']);
             $valid = DB::table('medications')->where('site_id', $site->id)->where('active', true)
                 ->whereIn('id', $items->pluck('medication_id'))->orderBy('id')->lockForUpdate()->get(['id']);
             if ($valid->count() !== $items->count()) {
                 throw ValidationException::withMessages(['items' => 'Algunos medicamentos ya no están disponibles.']);
             }
-            $id = DB::table('medication_requests')->insertGetId([
-                'site_id' => $site->id, 'user_id' => $request->user()->id,
-                'notes' => $data['notes'] ?? null, 'created_at' => now(),
-            ]);
+            if ($order) {
+                $draft = DB::table('medication_requests')->where('site_id', $site->id)->where('id', $order)->lockForUpdate()->first();
+                abort_unless($draft, 404);
+                abort_unless($draft->status === 'draft', 409, 'La solicitud ya fue enviada y no puede editarse.');
+                DB::table('medication_requests')->where('id', $order)->update(['notes' => $data['notes'] ?? null, 'updated_at' => now()]);
+                DB::table('medication_request_items')->where('medication_request_id', $order)->delete();
+                $id = $order;
+            } else {
+                $id = DB::table('medication_requests')->insertGetId([
+                    'site_id' => $site->id, 'user_id' => $request->user()->id, 'status' => 'draft',
+                    'notes' => $data['notes'] ?? null, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
             DB::table('medication_request_items')->insert($items->map(fn ($item) => [
                 'medication_request_id' => $id,
                 'medication_id' => $item['medication_id'],
@@ -376,7 +397,23 @@ class LogisticsController extends Controller
             return $id;
         }, 3);
 
-        return $this->redirectTo($site, 'solicitudes', sprintf('Solicitud SOL-%06d registrada.', $id));
+        return $this->redirectTo($site, 'solicitudes', sprintf('Borrador SOL-%06d guardado. Revísalo y envíalo cuando esté listo.', $id));
+    }
+
+    public function submitRequest(Request $request, Site $site, int $order)
+    {
+        $this->authorizeSite($request, $site);
+        DB::transaction(function () use ($request, $site, $order) {
+            $draft = DB::table('medication_requests')->where('site_id', $site->id)->where('id', $order)->lockForUpdate()->first();
+            abort_unless($draft, 404);
+            abort_unless($draft->status === 'draft', 409, 'La solicitud ya fue enviada.');
+            abort_unless(DB::table('medication_request_items')->where('medication_request_id', $order)->exists(), 422, 'La solicitud no tiene medicamentos.');
+            DB::table('medication_requests')->where('id', $order)->update([
+                'status' => 'sent', 'submitted_at' => now(), 'submitted_by' => $request->user()->id, 'updated_at' => now(),
+            ]);
+        }, 3);
+
+        return $this->redirectTo($site, 'solicitudes', sprintf('Solicitud SOL-%06d enviada. Ya está disponible en Recepción.', $order));
     }
 
     public function export(Request $request, Site $site, string $format)
@@ -440,6 +477,7 @@ class LogisticsController extends Controller
         $this->authorizeSite($request, $site);
         $order = $this->requests($site)->where('r.id', $order)->first();
         abort_unless($order, 404);
+        abort_if($order->status === 'draft', 409, 'Envía la solicitud antes de generar el documento.');
 
         $items = DB::table('medication_request_items as d')
             ->join('medications as i', 'i.id', '=', 'd.medication_id')
@@ -462,7 +500,7 @@ class LogisticsController extends Controller
         return DB::table('medication_requests as r')
             ->join('users as u', 'u.id', '=', 'r.user_id')
             ->where('r.site_id', $site->id)
-            ->select('r.id', 'r.created_at', 'r.notes', 'u.name as responsible')
+            ->select('r.id', 'r.created_at', 'r.notes', 'r.status', 'r.submitted_at', 'u.name as responsible')
             ->selectSub((clone $details)->selectRaw('count(*)'), 'item_count')
             ->selectSub((clone $details)->selectRaw('coalesce(sum(d.quantity), 0)'), 'requested_units')
             ->selectSub((clone $details)->selectRaw('coalesce(sum(d.received_quantity), 0)'), 'received_units')
@@ -474,6 +512,7 @@ class LogisticsController extends Controller
         $this->authorizeSite($request, $site);
         $header = $this->requests($site)->where('r.id', $order)->first();
         abort_unless($header, 404);
+        abort_unless(in_array($header->status, ['sent', 'received'], true), 409, 'La solicitud todavía no fue enviada.');
         $items = DB::table('medication_request_items as d')
             ->join('medications as m', 'm.id', '=', 'd.medication_id')
             ->where('d.medication_request_id', $order)->orderBy('d.id')
@@ -509,6 +548,7 @@ class LogisticsController extends Controller
             DB::transaction(function () use ($request, $site, $order, $data, $evidence) {
                 $header = DB::table('medication_requests')->where('site_id', $site->id)->where('id', $order)->lockForUpdate()->first();
                 abort_unless($header, 404);
+                abort_unless(in_array($header->status, ['sent', 'received'], true), 409, 'La solicitud todavía no fue enviada.');
                 $items = DB::table('medication_request_items')->where('medication_request_id', $order)->get()->keyBy('id');
                 $quantities = array_filter($data['quantities'], fn ($quantity) => (int) $quantity > 0);
                 if (! $quantities || array_diff_key($data['quantities'], $items->all())) {
@@ -539,6 +579,9 @@ class LogisticsController extends Controller
                         'reason' => sprintf('Recepción de solicitud SOL-%06d', $order), 'created_at' => now(),
                     ]);
                 }
+                $pending = DB::table('medication_request_items')->where('medication_request_id', $order)
+                    ->whereColumn('received_quantity', '<', 'quantity')->exists();
+                DB::table('medication_requests')->where('id', $order)->update(['status' => $pending ? 'sent' : 'received', 'updated_at' => now()]);
             }, 3);
         } catch (Throwable $exception) {
             if ($evidence) {

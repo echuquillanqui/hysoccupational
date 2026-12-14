@@ -165,12 +165,13 @@
                             @endforelse
                         </tbody>
                     @else
-                        <thead class="table-light"><tr><th>Solicitud</th><th>Registro</th><th>Medicamentos</th><th>Recepción</th><th>Responsable</th><th>Opciones</th></tr></thead>
+                        <thead class="table-light"><tr><th>Solicitud</th><th>Registro</th><th>Medicamentos</th><th>Estado</th><th>Recepción</th><th>Responsable</th><th>Opciones</th></tr></thead>
                         <tbody>
                             @forelse ($rows as $item)
                                 <tr>
                                     <th scope="row">{{ sprintf('SOL-%06d', $item->id) }}</th>
                                     <td>{{ $item->created_at }}</td><td>{{ $item->item_count }}</td>
+                                    <td>@if($item->status === 'draft')<span class="badge text-bg-secondary">Borrador</span>@elseif($item->status === 'received')<span class="badge text-bg-success">Recibida</span>@else<span class="badge text-bg-primary">Enviada</span>@endif</td>
                                     <td>
                                         @if ($item->received_units >= $item->requested_units)
                                             <span class="badge text-bg-success">Recibida</span>
@@ -184,10 +185,14 @@
                                     <td>{{ $item->responsible }}</td>
                                     <td>
                                         <div class="d-flex flex-wrap gap-2">
-                                        @if($actor->hasPermission('logistics.receipt'))<a class="btn btn-sm btn-primary text-nowrap" href="{{ route('logistics.receipt', [$site, $item->id]) }}">
+                                        @if($item->status === 'draft' && $actor->hasPermission('logistics.request'))
+                                            <a class="btn btn-sm btn-outline-primary" href="{{ route('logistics.index', ['site' => $site->id, 'tab' => 'solicitudes', 'mode' => 'edit', 'request' => $item->id]) }}"><i class="fa-solid fa-pen me-1"></i>Editar</a>
+                                            <form method="POST" action="{{ route('logistics.request.submit', [$site, $item->id]) }}" data-confirm-action="¿Enviar esta solicitud? Después de enviarla ya no podrá editarse y quedará disponible para recepción." data-confirm-label="Enviar solicitud">@csrf @method('PATCH')<button class="btn btn-sm btn-primary"><i class="fa-solid fa-paper-plane me-1"></i>Enviar solicitud</button></form>
+                                        @endif
+                                        @if($item->status !== 'draft' && $actor->hasPermission('logistics.receipt'))<a class="btn btn-sm btn-primary text-nowrap" href="{{ route('logistics.receipt', [$site, $item->id]) }}">
                                             <i class="fa-solid fa-box-open me-1" aria-hidden="true"></i>{{ $item->received_units < $item->requested_units ? 'Recepcionar' : 'Ver recepción' }}
                                         </a>@endif
-                                        @if ($actor->hasPermission('logistics.export'))
+                                        @if ($item->status !== 'draft' && $actor->hasPermission('logistics.export'))
                                             <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ route('logistics.request.pdf', [$site, $item->id]) }}">
                                                 <i class="fa-solid fa-file-pdf me-1" aria-hidden="true"></i> Descargar PDF
                                             </a>
@@ -196,7 +201,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="6" class="text-center text-body-secondary py-4">Todavía no hay solicitudes registradas.</td></tr>
+                                <tr><td colspan="7" class="text-center text-body-secondary py-4">Todavía no hay solicitudes registradas.</td></tr>
                             @endforelse
                         </tbody>
                     @endif
