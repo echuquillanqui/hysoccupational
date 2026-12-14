@@ -171,6 +171,15 @@ if (sigCharts.length) {
     });
 }
 
+document.querySelectorAll('[data-management-chart]').forEach((canvas) => {
+    const report = JSON.parse(canvas.dataset.managementChart);
+    import('chart.js/auto').then(({ default: Chart }) => new Chart(canvas, {
+        type: report.type,
+        data: { labels: report.rows.map((row) => row.label), datasets: [{ label: report.label, data: report.rows.map((row) => row.value), backgroundColor: report.type === 'line' ? 'rgba(79,99,246,.18)' : ['#4f63f6','#16a36a','#f0a020','#e45454','#27b2dc','#845ec2','#d65db1','#ff9671','#008f7a','#2c73d2'], borderColor: '#4f63f6', borderWidth: 2, fill: report.type === 'line', tension: .3 }] },
+        options: { responsive: true, maintainAspectRatio: false, indexAxis: report.type === 'bar' ? 'y' : 'x', plugins: { legend: { display: report.type !== 'bar', position: 'bottom' } }, scales: report.type === 'doughnut' ? {} : { y: { beginAtZero: true }, x: { beginAtZero: true } } },
+    }));
+});
+
 Alpine.data('managementReportBuilder', (catalog, preset, previewUrl, csrf) => ({
     catalog, form: { ...preset }, rows: [], total: 0, metricLabel: '', loading: false, chart: null, timer: null,
     init() {

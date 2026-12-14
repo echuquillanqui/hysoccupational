@@ -7,9 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ManagementReport extends Model
 {
-    protected $fillable = ['user_id', 'name', 'definition'];
+    protected $fillable = ['user_id', 'name', 'definition', 'published_at'];
 
-    protected $casts = ['definition' => 'array'];
+    protected $casts = ['definition' => 'array', 'published_at' => 'datetime'];
 
     public function user(): BelongsTo
     {

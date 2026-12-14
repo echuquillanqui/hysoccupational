@@ -39,6 +39,8 @@ Route::middleware(['auth', RequirePermission::class.':dashboard.reports.view'])-
     Route::get('/', [ManagementReportController::class, 'index'])->name('index');
     Route::post('vista-previa', [ManagementReportController::class, 'preview'])->name('preview');
     Route::post('/', [ManagementReportController::class, 'store'])->middleware(RequirePermission::class.':dashboard.reports.create')->name('store');
+    Route::patch('{report}/panel', [ManagementReportController::class, 'publish'])->middleware(RequirePermission::class.':dashboard.reports.create')->name('publish');
+    Route::get('{report}/pdf', [ManagementReportController::class, 'pdf'])->middleware(RequirePermission::class.':dashboard.reports.export')->name('pdf');
     Route::get('{report}/excel', [ManagementReportController::class, 'export'])->middleware(RequirePermission::class.':dashboard.reports.export')->name('export');
     Route::delete('{report}', [ManagementReportController::class, 'destroy'])->middleware(RequirePermission::class.':dashboard.reports.delete')->name('destroy');
 });

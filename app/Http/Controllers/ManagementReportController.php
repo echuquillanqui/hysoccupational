@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ManagementReport;
 use App\Support\ManagementPivot;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -41,6 +42,23 @@ class ManagementReportController extends Controller
         $report->delete();
 
         return back()->with('status', 'Reporte eliminado.');
+    }
+
+    public function publish(Request $request, ManagementReport $report)
+    {
+        abort_unless((int) $report->user_id === (int) $request->user()->id, 403);
+        $report->update(['published_at' => $report->published_at ? null : now()]);
+
+        return back()->with('status', $report->published_at ? 'Reporte publicado en el Panel Gerencial.' : 'Reporte retirado del Panel Gerencial.');
+    }
+
+    public function pdf(Request $request, ManagementReport $report, ManagementPivot $pivot)
+    {
+        abort_unless($report->published_at || (int) $report->user_id === (int) $request->user()->id, 403);
+        $result = $pivot->run($report->definition, $request->user());
+
+        return Pdf::loadView('reports.management-report', compact('report', 'result'))
+            ->setPaper('a4', 'landscape')->download('reporte-gerencial-'.$report->id.'.pdf');
     }
 
     public function export(Request $request, ManagementReport $report, ManagementPivot $pivot)

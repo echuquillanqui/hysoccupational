@@ -16,6 +16,16 @@
         <div class="col-xl-8"><div class="card h-100 border-0 shadow-sm"><div class="card-body"><h2 class="h5 fw-bold">Demanda y resolución de atenciones</h2><p class="small text-body-secondary">Órdenes registradas frente a órdenes finalizadas por día.</p><div style="height:320px"><canvas data-sig-trend='@json($trend)' role="img" aria-label="Tendencia de órdenes y atenciones finalizadas"></canvas></div></div></div></div>
         <div class="col-xl-4"><div class="card h-100 border-0 shadow-sm"><div class="card-body"><h2 class="h5 fw-bold">Composición por vínculo laboral</h2><div style="height:320px"><canvas data-sig-doughnut='@json($affiliations)' role="img" aria-label="Atenciones por vínculo laboral"></canvas></div></div></div></div>
     </section>
+    @if($managementReports->isNotEmpty())
+    <section class="mb-4" aria-labelledby="custom-reports-title">
+        <div class="d-flex justify-content-between align-items-center gap-3 mb-2"><div><h2 id="custom-reports-title" class="h4 fw-bold mb-1">Reportes personalizados</h2><p class="small text-body-secondary mb-0">Gráficos publicados desde el constructor de reportes.</p></div><a class="btn btn-sm btn-outline-primary" href="{{ route('management-reports.index') }}"><i class="fa-solid fa-sliders me-1"></i>Administrar</a></div>
+        <div class="row g-3">
+            @foreach($managementReports as $item)
+            <div class="col-xl-6"><article class="card h-100 border-0 shadow-sm"><div class="card-body"><div class="d-flex justify-content-between align-items-start gap-2 mb-2"><div><h3 class="h5 fw-bold mb-1">{{ $item['report']->name }}</h3><p class="small text-body-secondary mb-0">{{ $item['result']['metric_label'] }} · Total {{ number_format($item['result']['total'], 2) }}</p></div><a class="btn btn-sm btn-outline-danger flex-shrink-0" href="{{ route('management-reports.pdf', $item['report']) }}"><i class="fa-solid fa-file-pdf me-1"></i>PDF</a></div><div style="height:330px"><canvas data-management-chart='@json(['type' => $item['report']->definition['chart_type'], 'label' => $item['result']['metric_label'], 'rows' => $item['result']['rows']])' role="img" aria-label="{{ $item['report']->name }}"></canvas></div></div></article></div>
+            @endforeach
+        </div>
+    </section>
+    @endif
     <section class="row g-3 mb-4">
         <div class="col-xl-6"><div class="card h-100 border-0 shadow-sm"><div class="card-body"><h2 class="h5 fw-bold">Diagnósticos CIE-10 más frecuentes</h2><div style="height:330px"><canvas data-sig-bars='@json($diagnoses)' data-chart-label="Atenciones" role="img" aria-label="Diagnósticos frecuentes"></canvas></div>@if($diagnoses->isEmpty())<p class="text-body-secondary text-center">No hay diagnósticos registrados en el período.</p>@endif</div></div></div>
         <div class="col-xl-6"><div class="card h-100 border-0 shadow-sm"><div class="card-body"><h2 class="h5 fw-bold">Áreas de trabajo con mayor demanda</h2><div style="height:330px"><canvas data-sig-bars='@json($areas)' data-chart-label="Órdenes" role="img" aria-label="Atenciones por área de trabajo"></canvas></div>@if($areas->isEmpty())<p class="text-body-secondary text-center">No hay áreas registradas en el período.</p>@endif</div></div></div>

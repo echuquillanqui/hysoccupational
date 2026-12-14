@@ -41,6 +41,10 @@ class ManagementReportTest extends TestCase
         $this->post(route('management-reports.store'), ['name' => 'Diagnósticos frecuentes'] + $definition)->assertRedirect()->assertSessionHasNoErrors();
         $report = ManagementReport::sole();
         $this->get(route('management-reports.export', $report))->assertOk()->assertDownload('reporte-gerencial-'.$report->id.'.xlsx');
+        $this->patch(route('management-reports.publish', $report))->assertRedirect();
+        $this->assertNotNull($report->fresh()->published_at);
+        $this->get(route('home'))->assertOk()->assertSee('Reportes personalizados')->assertSee('Diagnósticos frecuentes');
+        $this->get(route('management-reports.pdf', $report))->assertOk()->assertDownload('reporte-gerencial-'.$report->id.'.pdf');
         $this->delete(route('management-reports.destroy', $report))->assertRedirect();
         $this->assertDatabaseCount('management_reports', 0);
     }

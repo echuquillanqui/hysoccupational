@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ManagementReport;
 use App\Models\User;
 use App\Support\DateRange;
+use App\Support\ManagementPivot;
 use App\Support\WorkSite;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\Support\Renderable;
@@ -30,13 +32,17 @@ class HomeController extends Controller
      *
      * @return Renderable
      */
-    public function index(Request $request)
+    public function index(Request $request, ManagementPivot $pivot)
     {
         if (! $request->user()->hasPermission('dashboard.view')) {
             return view('home-access');
         }
 
-        return view('home', $this->report($request));
+        $data = $this->report($request);
+        $data['managementReports'] = ManagementReport::query()->whereNotNull('published_at')->latest('published_at')->get()
+            ->map(fn (ManagementReport $report) => ['report' => $report, 'result' => $pivot->run($report->definition, $request->user())]);
+
+        return view('home', $data);
     }
 
     public function export(Request $request, string $format)
