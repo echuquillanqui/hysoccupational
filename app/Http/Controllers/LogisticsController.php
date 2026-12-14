@@ -241,11 +241,8 @@ class LogisticsController extends Controller
             foreach ($items as $id => $item) {
                 $quantity = (int) $quantities[$id];
                 $reason = trim((string) ($data['dispatch_reasons'][$id] ?? ''));
-                if ($quantity > $item->quantity) {
-                    throw ValidationException::withMessages(['dispatch_quantities.'.$id => 'No puedes despachar más de lo solicitado.']);
-                }
                 if ($quantity !== (int) $item->quantity && $reason === '') {
-                    throw ValidationException::withMessages(['dispatch_reasons.'.$id => 'Indica por qué no se despachó la cantidad completa.']);
+                    throw ValidationException::withMessages(['dispatch_reasons.'.$id => 'Indica el motivo de la diferencia con la cantidad solicitada.']);
                 }
                 $hasUnits = $hasUnits || $quantity > 0;
                 DB::table('medication_request_items')->where('id', $id)->update([
@@ -260,7 +257,17 @@ class LogisticsController extends Controller
             ]);
         }, 3);
 
-        return back()->with('status', sprintf('Solicitud SOL-%06d despachada y habilitada para recepción.', $order));
+        return redirect()->route('logistics.dispatch.cargo', [$site, $order]);
+    }
+
+    public function dispatchCargoPdf(Request $request, Site $site, int $order)
+    {
+        return $this->dispatchDocument($request, $site, $order, 'logistics.dispatch-cargo-pdf', 'CARGO-DESPACHO');
+    }
+
+    public function dispatchLabelPdf(Request $request, Site $site, int $order)
+    {
+        return $this->dispatchDocument($request, $site, $order, 'logistics.dispatch-label-pdf', 'ROTULO-DESPACHO', 'a5', 'landscape');
     }
 
     public function saveMedication(Request $request, Site $site, ?int $medication = null)
@@ -723,6 +730,22 @@ class LogisticsController extends Controller
     private function authorizeAvailableSite(Request $request, Site $site): void
     {
         abort_unless(WorkSite::available($request->user())->whereKey($site->id)->exists(), 403);
+    }
+
+    private function dispatchDocument(Request $request, Site $site, int $order, string $view, string $prefix, string $paper = 'a4', string $orientation = 'portrait')
+    {
+        $request->user()->hasPermission('logistics.dispatch') ? $this->authorizeAvailableSite($request, $site) : $this->authorizeSite($request, $site);
+        $header = DB::table('medication_requests as r')->join('users as u', 'u.id', '=', 'r.user_id')
+            ->leftJoin('users as d', 'd.id', '=', 'r.dispatched_by')->where('r.site_id', $site->id)->where('r.id', $order)
+            ->whereIn('r.status', ['dispatched', 'received'])->select('r.*', 'u.name as requester', 'd.name as dispatcher')->first();
+        abort_unless($header, 404);
+        $items = DB::table('medication_request_items as i')->join('medications as m', 'm.id', '=', 'i.medication_id')
+            ->where('i.medication_request_id', $order)->orderBy('i.id')
+            ->get(['m.code', 'm.description', 'm.presentation', 'i.quantity', 'i.dispatched_quantity', 'i.dispatch_reason']);
+        $number = sprintf('%s-%06d', $prefix, $order);
+
+        return Pdf::loadView($view, ['site' => $site->load('company'), 'header' => $header, 'items' => $items, 'number' => $number])
+            ->setPaper($paper, $orientation)->download($number.'.pdf');
     }
 
     private function medication(Site $site, int $id)

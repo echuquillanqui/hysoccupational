@@ -252,17 +252,19 @@ class LogisticsTest extends TestCase
             'dispatch_quantities' => [$line->id => 4], 'dispatch_reasons' => [$line->id => ''],
         ])->assertSessionHasErrors('dispatch_reasons.'.$line->id);
         $this->patch(route('logistics.dispatch.complete', [$site, $order->id]), [
-            'dispatch_quantities' => [$line->id => 4], 'dispatch_reasons' => [$line->id => 'Stock parcial en almacén'],
+            'dispatch_quantities' => [$line->id => 8], 'dispatch_reasons' => [$line->id => 'Se atendieron unidades adicionales'],
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('medication_requests', ['id' => $order->id, 'status' => 'dispatched', 'dispatched_by' => $admin->id]);
-        $this->assertDatabaseHas('medication_request_items', ['id' => $line->id, 'quantity' => 6, 'dispatched_quantity' => 4, 'dispatch_reason' => 'Stock parcial en almacén']);
+        $this->assertDatabaseHas('medication_request_items', ['id' => $line->id, 'quantity' => 6, 'dispatched_quantity' => 8, 'dispatch_reason' => 'Se atendieron unidades adicionales']);
+        $this->get(route('logistics.dispatch.cargo', [$site, $order->id]))->assertOk()->assertDownload(sprintf('CARGO-DESPACHO-%06d.pdf', $order->id));
+        $this->get(route('logistics.dispatch.label', [$site, $order->id]))->assertOk()->assertDownload(sprintf('ROTULO-DESPACHO-%06d.pdf', $order->id));
         $this->put(route('logistics.request.update', [$site, $order->id]), ['items' => [
             ['medication_id' => $medication, 'quantity' => 4],
         ]])->assertStatus(409);
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion']))
-            ->assertOk()->assertSee('Recepción de medicamentos solicitados')->assertSee('Medicamento')->assertSee('0 / 4 unidades despachadas');
+            ->assertOk()->assertSee('Recepción de medicamentos solicitados')->assertSee('Medicamento')->assertSee('0 / 8 unidades despachadas');
         $this->get(route('logistics.receipt', [$site, $order->id]))->assertOk()->assertSee('Registrar recepción')
-            ->assertSee('value="4"', false)->assertSee('Stock parcial en almacén');
+            ->assertSee('value="8"', false)->assertSee('Se atendieron unidades adicionales');
 
         $this->post($route, [
             'received_on' => $date, 'quantities' => [$line->id => 2],
@@ -275,17 +277,17 @@ class LogisticsTest extends TestCase
         $this->get(route('logistics.receipt.evidence', [$other, $order->id, $receipt->id]))->assertForbidden();
         $this->assertDatabaseHas('medication_movements', ['medication_receipt_id' => $receipt->id, 'quantity' => 2, 'stock_after' => 2]);
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'solicitudes', 'period' => 'week']))
-            ->assertOk()->assertSee('Parcial')->assertSee('2 / 4 unidades');
+            ->assertOk()->assertSee('Parcial')->assertSee('2 / 8 unidades');
 
-        $this->post($route, ['received_on' => $date, 'quantities' => [$line->id => 3]])
+        $this->post($route, ['received_on' => $date, 'quantities' => [$line->id => 7]])
             ->assertSessionHasErrors('quantities.'.$line->id);
         $this->assertDatabaseCount('medication_receipts', 1);
-        $this->post($route, ['received_on' => $date, 'quantities' => [$line->id => 2]])->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('medications', ['id' => $medication, 'stock' => 4]);
+        $this->post($route, ['received_on' => $date, 'quantities' => [$line->id => 6]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('medications', ['id' => $medication, 'stock' => 8]);
         $this->get(route('logistics.receipt', [$site, $order->id]))->assertOk()->assertSee('Recepción completa');
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion']))->assertOk()->assertDontSee(sprintf('SOL-%06d', $order->id));
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'recepcion', 'receipt_status' => 'complete']))
-            ->assertOk()->assertSee(sprintf('SOL-%06d', $order->id))->assertSee('4 / 4 unidades despachadas');
+            ->assertOk()->assertSee(sprintf('SOL-%06d', $order->id))->assertSee('8 / 8 unidades despachadas');
 
         $this->get(route('logistics.index', ['site' => $site->id, 'tab' => 'solicitudes', 'period' => 'custom', 'from' => $date, 'to' => $date]))
             ->assertOk()->assertSee(sprintf('SOL-%06d', $order->id));

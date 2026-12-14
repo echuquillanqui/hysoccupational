@@ -160,6 +160,10 @@ Route::middleware(['auth', RequirePermission::class.':logistics.view'])->prefix(
         ->middleware(RequirePermission::class.':logistics.dispatch')->name('dispatch.start');
     Route::patch('almacen-despacho/{site}/{order}/despachar', [LogisticsController::class, 'completeDispatch'])->whereNumber(['site', 'order'])
         ->middleware(RequirePermission::class.':logistics.dispatch')->name('dispatch.complete');
+    Route::get('almacen-despacho/{site}/{order}/cargo', [LogisticsController::class, 'dispatchCargoPdf'])->whereNumber(['site', 'order'])
+        ->middleware(RequirePermission::class.':logistics.export')->name('dispatch.cargo');
+    Route::get('almacen-despacho/{site}/{order}/rotulo', [LogisticsController::class, 'dispatchLabelPdf'])->whereNumber(['site', 'order'])
+        ->middleware(RequirePermission::class.':logistics.export')->name('dispatch.label');
     Route::get('{site}/medicamentos/plantilla-excel', [LogisticsController::class, 'medicationTemplate'])
         ->middleware(RequirePermission::class.':logistics.create')->name('medications.template');
     Route::post('{site}/medicamentos/importar-excel', [LogisticsController::class, 'importMedications'])
